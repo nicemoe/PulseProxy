@@ -17,12 +17,12 @@ struct SessionDetailView: View {
         VStack(spacing: 0) {
             searchBar
                 .padding(.horizontal, PulseTheme.inset)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                .padding(.top, 4)
+                .padding(.bottom, 4)
 
             List {
                 Section {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 10) {
                         HStack(spacing: 0) {
                             summaryItem("\(session.requestCount)", "请求")
                             summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
@@ -30,28 +30,30 @@ struct SessionDetailView: View {
                         }
                         PulseDivider()
                     }
-                    .listRowInsets(EdgeInsets(top: 6, leading: PulseTheme.inset, bottom: 8, trailing: PulseTheme.inset))
+                    .listRowInsets(EdgeInsets(top: 2, leading: PulseTheme.inset, bottom: 4, trailing: PulseTheme.inset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                }
-                .listSectionSeparator(.hidden)
 
-                if flows.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("没有匹配的请求")
-                            .font(.system(size: 17.5, weight: .semibold))
-                            .foregroundStyle(PulseTheme.ink)
-                        Text("修改关键词或清除筛选条件")
-                            .font(.system(size: 14.5))
-                            .foregroundStyle(PulseTheme.inkSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 52)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                } else {
-                    let lastFlowId = flows.last?.id
-                    Section {
+                    if flows.isEmpty {
+                        VStack(spacing: 8) {
+                            Text("没有匹配的请求")
+                                .font(.system(size: 17.5, weight: .semibold))
+                                .foregroundStyle(PulseTheme.ink)
+                            Text("修改关键词或清除筛选条件")
+                                .font(.system(size: 14.5))
+                                .foregroundStyle(PulseTheme.inkSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 52)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    } else {
+                        let lastFlowId = flows.last?.id
+                        PulseSectionHeader(title: "请求列表", trailing: "\(flows.count)")
+                            .listRowInsets(EdgeInsets(top: 4, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+
                         ForEach(flows) { flow in
                             NavigationLink(value: flow.id) {
                                 FlowRowView(flow: flow)
@@ -66,14 +68,13 @@ struct SessionDetailView: View {
                                 }
                             }
                         }
-                    } header: {
-                        PulseSectionHeader(title: "请求列表", trailing: "\(flows.count)")
-                            .padding(.horizontal, 4)
                     }
-                    .listSectionSeparator(.hidden)
                 }
+                .listSectionSeparator(.hidden)
             }
             .listStyle(.plain)
+            .listSectionSpacing(0)
+            .contentMargins(.top, 0, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
         }

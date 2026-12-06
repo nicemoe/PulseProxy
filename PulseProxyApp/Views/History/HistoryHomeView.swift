@@ -12,8 +12,8 @@ struct HistoryHomeView: View {
             VStack(spacing: 0) {
                 searchBar
                     .padding(.horizontal, PulseTheme.inset)
-                    .padding(.top, 4)
-                    .padding(.bottom, 6)
+                    .padding(.top, 0)
+                    .padding(.bottom, 4)
 
                 Group {
                     if viewModel.isSearchMode {
@@ -134,7 +134,7 @@ struct HistoryHomeView: View {
                 }
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }
@@ -153,30 +153,34 @@ struct HistoryHomeView: View {
                 }
                 .padding(.vertical, 40)
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             } else if viewModel.searchResults.isEmpty {
                 emptyText(title: "没有匹配的请求", subtitle: "换个关键词，或切换搜索范围")
             } else {
-                Section {
-                    ForEach(Array(viewModel.searchResults.enumerated()), id: \.element.id) { idx, flow in
-                        NavigationLink(value: flow.id) {
-                            FlowRowView(flow: flow, matchContext: viewModel.matchContext(for: flow))
-                        }
-                        .pulseCleanRow(isLast: idx == viewModel.searchResults.count - 1)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                viewModel.deleteFlow(flow)
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
+                PulseSectionHeader(title: "\(viewModel.searchResults.count) 条匹配")
+                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 2, trailing: 20))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+
+                let lastResultId = viewModel.searchResults.last?.id
+                ForEach(viewModel.searchResults) { flow in
+                    NavigationLink(value: flow.id) {
+                        FlowRowView(flow: flow, matchContext: viewModel.matchContext(for: flow))
+                    }
+                    .pulseCleanRow(isLast: flow.id == lastResultId)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            viewModel.deleteFlow(flow)
+                        } label: {
+                            Label("删除", systemImage: "trash")
                         }
                     }
-                } header: {
-                    sectionHeader("\(viewModel.searchResults.count) 条匹配")
                 }
-                .listSectionSeparator(.hidden)
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(0)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
     }
@@ -190,36 +194,39 @@ struct HistoryHomeView: View {
             if viewModel.sessions.isEmpty {
                 emptyText(title: "暂无记录", subtitle: "每次抓包都会自动保存在这里")
             } else {
-                ForEach(groupedSessions, id: \.title) { group in
-                    Section {
-                        ForEach(Array(group.items.enumerated()), id: \.element.id) { idx, session in
-                            NavigationLink(value: session) {
-                                SessionRowView(session: session, compactTitle: group.compact)
-                            }
-                            .pulseCleanRow(isLast: idx == group.items.count - 1)
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    viewModel.deleteSession(session)
-                                } label: {
-                                    Label("删除", systemImage: "trash")
-                                }
-                                Button {
-                                    renameText = session.title
-                                    renamingSession = session
-                                } label: {
-                                    Label("重命名", systemImage: "pencil")
-                                }
-                                .tint(.gray)
-                            }
+                ForEach(Array(groupedSessions.enumerated()), id: \.element.title) { groupIdx, group in
+                    PulseSectionHeader(title: group.title)
+                        .listRowInsets(EdgeInsets(top: groupIdx == 0 ? 4 : 14, leading: 20, bottom: 2, trailing: 20))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+
+                    let lastSessionId = group.items.last?.id
+                    ForEach(group.items) { session in
+                        NavigationLink(value: session) {
+                            SessionRowView(session: session, compactTitle: group.compact)
                         }
-                    } header: {
-                        sectionHeader(group.title)
+                        .pulseCleanRow(isLast: session.id == lastSessionId)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                viewModel.deleteSession(session)
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                            Button {
+                                renameText = session.title
+                                renamingSession = session
+                            } label: {
+                                Label("重命名", systemImage: "pencil")
+                            }
+                            .tint(.gray)
+                        }
                     }
-                    .listSectionSeparator(.hidden)
                 }
             }
         }
         .listStyle(.plain)
+        .listSectionSpacing(0)
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .refreshable {

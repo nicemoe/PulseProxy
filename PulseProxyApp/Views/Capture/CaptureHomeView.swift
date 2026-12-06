@@ -18,35 +18,53 @@ struct CaptureHomeView: View {
                 List {
                     Section {
                         statusHeader
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 6, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
 
                         listSearchBar
-                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 8, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 6, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
 
                         quickFilterStrip
-                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 2, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
-                    }
-                    .listSectionSeparator(.hidden)
 
-                    if viewModel.flows.isEmpty {
-                        emptyStateView
-                            .listRowInsets(rowInsets)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    } else {
-                        let lastFlowId = viewModel.flows.last?.id
-                        Section {
-                            PulseSectionHeader(
-                                title: vpnManager.isRunning ? "实时请求" : "最近抓包",
-                                trailing: "\(viewModel.stats.total)"
-                            )
-                            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 2, trailing: 20))
+                        if viewModel.flows.isEmpty {
+                            emptyStateView
+                                .listRowInsets(rowInsets)
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                        } else {
+                            let lastFlowId = viewModel.flows.last?.id
+                            HStack(spacing: 8) {
+                                HStack(spacing: 5) {
+                                    if vpnManager.isRunning {
+                                        Circle()
+                                            .fill(PulseTheme.live)
+                                            .frame(width: 6, height: 6)
+                                    }
+                                    Text(vpnManager.isRunning ? "实时请求" : "最近抓包")
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .foregroundStyle(vpnManager.isRunning ? PulseTheme.live : PulseTheme.inkSecondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(
+                                    vpnManager.isRunning ? PulseTheme.live.opacity(0.10) : PulseTheme.surface,
+                                    in: Capsule()
+                                )
+
+                                Spacer(minLength: 8)
+
+                                Text("\(viewModel.stats.total)")
+                                    .font(.footnote.weight(.medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(PulseTheme.inkSecondary)
+                            }
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
 
@@ -92,11 +110,12 @@ struct CaptureHomeView: View {
                                 }
                             }
                         }
-                        .listSectionSeparator(.hidden)
                     }
+                    .listSectionSeparator(.hidden)
                 }
                 .pulseListStyle()
                 .listSectionSpacing(0)
+                .contentMargins(.top, 0, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
