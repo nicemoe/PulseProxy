@@ -334,7 +334,7 @@ struct SettingsHomeView: View {
     }
 
     private func dataMetric(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .center, spacing: 2) {
             Text(value)
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -345,6 +345,6 @@ struct SettingsHomeView: View {
                 .font(.caption)
                 .foregroundStyle(PulseTheme.inkSecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

@@ -340,7 +340,7 @@ struct CaptureHomeView: View {
     }
 
     private func statColumn(value: Int, label: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .center, spacing: 2) {
             Text("\(value)")
                 .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -351,7 +351,7 @@ struct CaptureHomeView: View {
                 .font(.caption)
                 .foregroundStyle(PulseTheme.inkSecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func formatElapsed(_ seconds: Int) -> String {

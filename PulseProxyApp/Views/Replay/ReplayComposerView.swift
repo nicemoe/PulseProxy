@@ -415,7 +415,7 @@ struct ReplayComposerView: View {
     }
 
     private func responseMetric(value: String, label: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .center, spacing: 2) {
             Text(value)
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -427,7 +427,7 @@ struct ReplayComposerView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     // MARK: - Sticky Bottom Action Bar
