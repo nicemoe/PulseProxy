@@ -16,14 +16,14 @@ struct CaptureHomeView: View {
                 List {
                     Section {
                         heroControlCard
-                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
 
                     Section {
                         quickFilterStrip
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
@@ -298,10 +298,11 @@ struct CaptureHomeView: View {
             }
             .padding(.top, 2)
         }
-        .padding(20)
-        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
                     vpnManager.isRunning ? Color.green.opacity(0.28) : Color.primary.opacity(0.06),
                     lineWidth: 1
