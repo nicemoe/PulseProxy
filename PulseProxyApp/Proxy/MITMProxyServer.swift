@@ -25,6 +25,20 @@ private final class ActiveObjectRegistry: @unchecked Sendable {
         objects.removeAll()
         lock.unlock()
     }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return objects.count
+    }
+
+    func countByType() -> [String: Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        var out: [String: Int] = [:]
+        for obj in objects.values { out[String(describing: type(of: obj)), default: 0] += 1 }
+        return out
+    }
 }
 
 /// Local HTTP/HTTPS MITM proxy server built purely on Apple's `Network.framework`.
@@ -168,6 +182,11 @@ final class MITMProxyServer: @unchecked Sendable {
         listener = nil
         recorder.setProxyListening(false)
         registry.releaseAll()
+    }
+
+    /// Debug/CI: live handler/bridge objects and open TCP pipes.
+    var debugLiveObjects: String {
+        "registry=\(registry.countByType()) pipes=\(TCPPipe.liveCount)"
     }
 
     private func handleClientConnection(_ client: NWConnection) {
@@ -662,9 +681,17 @@ private final class TCPPipe: @unchecked Sendable {
     private var doneDirections = 0
     private var closed = false
 
+    private static let countLock = NSLock()
+    private static var _live = 0
+    static var liveCount: Int {
+        countLock.lock(); defer { countLock.unlock() }
+        return _live
+    }
+
     private init(_ a: NWConnection, _ b: NWConnection) {
         self.a = a
         self.b = b
+        Self.countLock.lock(); Self._live += 1; Self.countLock.unlock()
     }
 
     static func connect(_ a: NWConnection, _ b: NWConnection) {
@@ -687,6 +714,7 @@ private final class TCPPipe: @unchecked Sendable {
         if closed { lock.unlock(); return }
         closed = true
         lock.unlock()
+        Self.countLock.lock(); Self._live -= 1; Self.countLock.unlock()
         a.cancel()
         b.cancel()
     }

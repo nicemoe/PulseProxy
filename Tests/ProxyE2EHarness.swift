@@ -88,8 +88,14 @@ struct ProxyE2EHarness {
             _ = runCurl(["-fsS", "--max-time", "15", "--cacert", caPEMPath,
                          "-x", "http://127.0.0.1:\(boundPort)", "https://example.com/"])
         }
-        Thread.sleep(forTimeInterval: 2.0)
-        let fdAfter = openFDCount()
+        // Graceful TCP/TLS closes can take a moment; poll up to 15s for fds to return to baseline.
+        var fdAfter = openFDCount()
+        for i in 0..<15 {
+            Thread.sleep(forTimeInterval: 1.0)
+            fdAfter = openFDCount()
+            print("  t+\(i + 1)s fds=\(fdAfter) \(server.debugLiveObjects)")
+            if fdAfter - fdBefore < 10 { break }
+        }
         print("FD count before=\(fdBefore) after 40 HTTPS requests=\(fdAfter)")
         guard fdAfter - fdBefore < 20 else {
             fputs("FAIL: socket leak detected (\(fdAfter - fdBefore) fds not released after 40 requests)\n", stderr)
