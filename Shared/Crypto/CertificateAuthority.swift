@@ -1,3 +1,4 @@
+import CommonCrypto
 import CryptoKit
 import Darwin
 import Foundation
@@ -311,7 +312,6 @@ public final class CertificateAuthority: @unchecked Sendable {
         _ = try loadOrGenerateMaterialsLocked()
         guard let caPrivateKey = cachedCAKey,
               let caSKI = cachedCASubjectKeyID,
-              let leafPrivateKey = cachedLeafPrivateKey,
               let leafPrivPKCS1 = cachedLeafPrivateKeyPKCS1,
               let leafPubPKCS1 = cachedLeafPublicKeyPKCS1 else {
             throw CertificateError.keyImportFailed
@@ -331,25 +331,15 @@ public final class CertificateAuthority: @unchecked Sendable {
             notAfter: notAfter
         )
 
-        guard let secCert = SecCertificateCreateWithData(nil, leafDER as CFData) else {
+        guard SecCertificateCreateWithData(nil, leafDER as CFData) != nil else {
             throw CertificateError.certificateCreationFailed
         }
 
-        let identity: SecIdentity
-        if let p12Identity = try? makeIdentityViaPKCS12(
+        let identity = try makeIdentityViaPKCS12(
             certificateDER: leafDER,
             privateKeyPKCS1: leafPrivPKCS1,
             publicKeyPKCS1: leafPubPKCS1
-        ) {
-            identity = p12Identity
-        } else {
-            identity = try makeIdentityInLocalKeychain(
-                certificate: secCert,
-                certificateDER: leafDER,
-                privateKey: leafPrivateKey,
-                host: host
-            )
-        }
+        )
 
         // Update bounded in-memory cache
         identityCache[host] = identity
@@ -592,13 +582,25 @@ public final class CertificateAuthority: @unchecked Sendable {
         ])
     }
 
-    /// Creates an in-memory `SecIdentity` via RFC 7292 unencrypted PKCS#12 (`SecPKCS12Import`).
-    /// Works identically on iOS and macOS with zero Keychain matching/entitlement issues!
+    /// Creates an in-memory `SecIdentity` via standard RFC 7292 PKCS#12 (`pkcs8ShroudedKeyBag`
+    /// with `pbeWithSHAAnd3-KeyTripleDES-CBC` + `certBag` + `HMAC-SHA1` MacData) imported via
+    /// Apple's `SecPKCS12Import`. Works 100% identically on iOS and macOS with ZERO Keychain issues!
     private func makeIdentityViaPKCS12(
         certificateDER: Data,
         privateKeyPKCS1: Data,
         publicKeyPKCS1: Data
     ) throws -> SecIdentity {
+        let passphrase = "pulse"
+        var passwordBMP = Data()
+        for scalar in passphrase.utf16 {
+            passwordBMP.append(UInt8((scalar >> 8) & 0xFF))
+            passwordBMP.append(UInt8(scalar & 0xFF))
+        }
+        passwordBMP.append(contentsOf: [0x00, 0x00]) // RFC 7292 null-terminated BMPString
+
+        let salt = Data([0x50, 0x75, 0x6C, 0x73, 0x65, 0x43, 0x41, 0x31])
+        let iterations = 1
+
         let localKeyId = sha1(publicKeyPKCS1)
         let localKeyIdAttr = ASN1DER.sequence([
             ASN1DER.oid([1, 2, 840, 113549, 1, 9, 21]), // localKeyID
@@ -617,10 +619,27 @@ public final class CertificateAuthority: @unchecked Sendable {
             ASN1DER.octetString(privateKeyPKCS1)
         ])
 
-        // SafeBag 1: keyBag (1.2.840.113549.1.12.10.1.1)
-        let keyBag = ASN1DER.sequence([
-            ASN1DER.oid([1, 2, 840, 113549, 1, 12, 10, 1, 1]),
-            ASN1DER.explicitContext(tagNumber: 0, content: privateKeyInfo),
+        // Encrypt PrivateKeyInfo with pbeWithSHAAnd3-KeyTripleDES-CBC (1.2.840.113549.1.12.1.3)
+        let desKey = pkcs12DeriveSHA1(idByte: 1, salt: salt, passwordBMP: passwordBMP, iterations: iterations, desiredBytes: 24)
+        let desIV = pkcs12DeriveSHA1(idByte: 2, salt: salt, passwordBMP: passwordBMP, iterations: iterations, desiredBytes: 8)
+        let encryptedKeyBytes = try encrypt3DESCBC(privateKeyInfo, key: desKey, iv: desIV)
+
+        let pbeAlgId = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 12, 1, 3]), // pbeWithSHAAnd3-KeyTripleDES-CBC
+            ASN1DER.sequence([
+                ASN1DER.octetString(salt),
+                ASN1DER.integer(iterations)
+            ])
+        ])
+        let encryptedPrivateKeyInfo = ASN1DER.sequence([
+            pbeAlgId,
+            ASN1DER.octetString(encryptedKeyBytes)
+        ])
+
+        // SafeBag 1: pkcs8ShroudedKeyBag (1.2.840.113549.1.12.10.1.2)
+        let shroudedKeyBag = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 12, 10, 1, 2]),
+            ASN1DER.explicitContext(tagNumber: 0, content: encryptedPrivateKeyInfo),
             bagAttrs
         ])
 
@@ -635,7 +654,7 @@ public final class CertificateAuthority: @unchecked Sendable {
             bagAttrs
         ])
 
-        let safeContents = ASN1DER.sequence([keyBag, certBag])
+        let safeContents = ASN1DER.sequence([shroudedKeyBag, certBag])
         let safeContentInfo = ASN1DER.sequence([
             ASN1DER.oid([1, 2, 840, 113549, 1, 7, 1]), // pkcs7-data
             ASN1DER.explicitContext(tagNumber: 0, content: ASN1DER.octetString(safeContents))
@@ -647,9 +666,8 @@ public final class CertificateAuthority: @unchecked Sendable {
             ASN1DER.explicitContext(tagNumber: 0, content: ASN1DER.octetString(authenticatedSafe))
         ])
 
-        // RFC 7292 Appendix B.2 HMAC-SHA1 MacData for empty passphrase "" (iterations = 1)
-        let salt = Data([0x50, 0x75, 0x6C, 0x73, 0x65, 0x43, 0x41, 0x31])
-        let macKey = pkcs12DeriveSHA1Key(idByte: 3, salt: salt, passwordBMP: Data([0x00, 0x00]), iterations: 1)
+        // RFC 7292 Appendix B.2 HMAC-SHA1 MacData
+        let macKey = pkcs12DeriveSHA1(idByte: 3, salt: salt, passwordBMP: passwordBMP, iterations: iterations, desiredBytes: 20)
         let hmac = Data(HMAC<Insecure.SHA1>.authenticationCode(for: authenticatedSafe, using: SymmetricKey(data: macKey)))
 
         let sha1AlgId = ASN1DER.sequence([
@@ -663,7 +681,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         let macData = ASN1DER.sequence([
             digestInfo,
             ASN1DER.octetString(salt),
-            ASN1DER.integer(1)
+            ASN1DER.integer(iterations)
         ])
 
         let pfx = ASN1DER.sequence([
@@ -673,7 +691,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         ])
 
         let options: [String: Any] = [
-            kSecImportExportPassphrase as String: ""
+            kSecImportExportPassphrase as String: passphrase
         ]
         var rawItems: CFArray?
         let status = SecPKCS12Import(pfx as CFData, options as CFDictionary, &rawItems)
@@ -686,31 +704,85 @@ public final class CertificateAuthority: @unchecked Sendable {
         return (identityRef as! SecIdentity)
     }
 
-    private func pkcs12DeriveSHA1Key(idByte: UInt8, salt: Data, passwordBMP: Data, iterations: Int) -> Data {
-        let v = 64 // SHA-1 block size
-        let d = Data(repeating: idByte, count: v)
+    private func encrypt3DESCBC(_ plaintext: Data, key: Data, iv: Data) throws -> Data {
+        var outBytes = [UInt8](repeating: 0, count: plaintext.count + kCCBlockSize3DES)
+        var outLength: Int = 0
+        let status = plaintext.withUnsafeBytes { ptPtr in
+            key.withUnsafeBytes { keyPtr in
+                iv.withUnsafeBytes { ivPtr in
+                    CCCrypt(
+                        CCOperation(kCCEncrypt),
+                        CCAlgorithm(kCCAlgorithm3DES),
+                        CCOptions(kCCOptionPKCS7Padding),
+                        keyPtr.baseAddress,
+                        kCCKeySize3DES,
+                        ivPtr.baseAddress,
+                        ptPtr.baseAddress,
+                        plaintext.count,
+                        &outBytes,
+                        outBytes.count,
+                        &outLength
+                    )
+                }
+            }
+        }
+        guard status == kCCSuccess else {
+            throw CertificateError.identityCreationFailed(OSStatus(status))
+        }
+        return Data(outBytes.prefix(outLength))
+    }
 
-        func pad(_ input: Data) -> Data {
-            guard !input.isEmpty else { return Data() }
+    /// Full RFC 7292 Appendix B.2 PKCS#12 SHA-1 key derivation supporting multi-block outputs (e.g. 24-byte 3DES).
+    private func pkcs12DeriveSHA1(
+        idByte: UInt8,
+        salt: Data,
+        passwordBMP: Data,
+        iterations: Int,
+        desiredBytes: Int
+    ) -> Data {
+        let u = 20 // SHA-1 digest size
+        let v = 64 // SHA-1 block size
+        let d = [UInt8](repeating: idByte, count: v)
+
+        func pad(_ input: Data) -> [UInt8] {
+            guard !input.isEmpty else { return [] }
             let targetLen = v * ((input.count + v - 1) / v)
-            var out = Data(capacity: targetLen)
+            var out = [UInt8](repeating: 0, count: targetLen)
             for i in 0..<targetLen {
-                out.append(input[i % input.count])
+                out[i] = input[i % input.count]
             }
             return out
         }
 
-        var combined = d
-        combined.append(pad(salt))
-        combined.append(pad(passwordBMP))
+        var iBuf = pad(salt) + pad(passwordBMP)
+        let blockCount = (desiredBytes + u - 1) / u
+        var result = Data(capacity: blockCount * u)
 
-        var digest = Data(Insecure.SHA1.hash(data: combined))
-        if iterations > 1 {
-            for _ in 1..<iterations {
-                digest = Data(Insecure.SHA1.hash(data: digest))
+        for blockIndex in 0..<blockCount {
+            var a = Array(Insecure.SHA1.hash(data: d + iBuf))
+            if iterations > 1 {
+                for _ in 1..<iterations {
+                    a = Array(Insecure.SHA1.hash(data: a))
+                }
+            }
+            result.append(contentsOf: a)
+
+            if blockIndex + 1 < blockCount {
+                var b = [UInt8](repeating: 0, count: v)
+                for k in 0..<v { b[k] = a[k % a.count] }
+                // For each v-byte chunk of iBuf: I_j = (I_j + B + 1) mod 2^(8*v)
+                for chunkStart in stride(from: 0, to: iBuf.count, by: v) {
+                    var carry = 1
+                    for offset in stride(from: v - 1, through: 0, by: -1) {
+                        let sum = Int(iBuf[chunkStart + offset]) + Int(b[offset]) + carry
+                        iBuf[chunkStart + offset] = UInt8(sum & 0xFF)
+                        carry = sum >> 8
+                    }
+                }
             }
         }
-        return digest
+
+        return result.prefix(desiredBytes)
     }
 
     private func makeIdentityInLocalKeychain(
