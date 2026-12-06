@@ -251,10 +251,10 @@ struct CaptureHomeView: View {
                         HStack(spacing: 5) {
                             Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
                                 .font(.system(size: 12))
-                                .foregroundStyle(trusted ? PulseTheme.live : .orange)
+                                .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
                             Text(trusted ? "根证书已信任" : "根证书未信任，去配置")
                                 .font(.footnote)
-                                .foregroundStyle(trusted ? .secondary : .orange)
+                                .foregroundStyle(trusted ? Color.secondary : Color.orange)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.tertiary)

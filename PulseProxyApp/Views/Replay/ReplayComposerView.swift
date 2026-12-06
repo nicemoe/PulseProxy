@@ -162,7 +162,7 @@ struct ReplayComposerView: View {
                             HStack(spacing: 5) {
                                 Text(tab.rawValue)
                                     .font(.subheadline.weight(active ? .semibold : .regular))
-                                    .foregroundStyle(active ? .primary : .secondary)
+                                    .foregroundStyle(active ? Color.primary : Color.secondary)
 
                                 if let badge = tabBadge(tab) {
                                     Text(badge)
@@ -281,13 +281,13 @@ struct ReplayComposerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Header 名称", text: header.name)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(enabled ? .secondary : .tertiary)
+                    .foregroundStyle(enabled ? Color.secondary : Color(.tertiaryLabel))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
                 TextField("值", text: header.value)
                     .font(.system(size: 14, design: .monospaced))
-                    .foregroundStyle(enabled ? .primary : .tertiary)
+                    .foregroundStyle(enabled ? Color.primary : Color(.tertiaryLabel))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
@@ -455,10 +455,10 @@ struct ReplayComposerView: View {
                     HStack(spacing: 6) {
                         Image(systemName: saveToHistory ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 16))
-                            .foregroundStyle(saveToHistory ? PulseTheme.live : .secondary)
+                            .foregroundStyle(saveToHistory ? PulseTheme.live : Color.secondary)
                         Text("存入历史")
                             .font(.subheadline)
-                            .foregroundStyle(saveToHistory ? .primary : .secondary)
+                            .foregroundStyle(saveToHistory ? Color.primary : Color.secondary)
                     }
                 }
                 .buttonStyle(.plain)
