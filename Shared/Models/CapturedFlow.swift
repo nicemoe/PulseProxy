@@ -209,34 +209,58 @@ public struct CapturedFlow: Identifiable, Hashable, Codable, Sendable {
         ByteCountFormatter.string(fromByteCount: Int64(responseBodySize), countStyle: .file)
     }
 
-    public var rawRequestString: String {
+    public var rawRequestHeadString: String {
         var lines: [String] = ["\(method) \(displayPath) \(protocolVersion)"]
         for header in requestHeaders {
             lines.append("\(header.name): \(header.value)")
         }
-        lines.append("")
-        if let body = requestBodyText {
-            lines.append(body)
-        } else if let data = requestBody, !data.isEmpty {
-            lines.append("<\(data.count) bytes binary payload>")
-        }
         return lines.joined(separator: "\r\n")
     }
 
-    public var rawResponseString: String {
+    public var rawRequestBodyString: String? {
+        if let body = requestBodyText {
+            return body
+        }
+        if let data = requestBody, !data.isEmpty {
+            return "<\(data.count) bytes binary payload>"
+        }
+        return nil
+    }
+
+    public var rawRequestString: String {
+        var parts = [rawRequestHeadString, ""]
+        if let body = rawRequestBodyString {
+            parts.append(body)
+        }
+        return parts.joined(separator: "\r\n")
+    }
+
+    public var rawResponseHeadString: String {
         let status = statusCode.map(String.init) ?? "---"
         let reason = statusText ?? ""
         var lines: [String] = ["\(protocolVersion) \(status) \(reason)".trimmingCharacters(in: .whitespaces)]
         for header in responseHeaders {
             lines.append("\(header.name): \(header.value)")
         }
-        lines.append("")
-        if let body = responseBodyText {
-            lines.append(body)
-        } else if let data = responseBody, !data.isEmpty {
-            lines.append("<\(data.count) bytes binary payload>")
-        }
         return lines.joined(separator: "\r\n")
+    }
+
+    public var rawResponseBodyString: String? {
+        if let body = responseBodyText {
+            return body
+        }
+        if let data = responseBody, !data.isEmpty {
+            return "<\(data.count) bytes binary payload>"
+        }
+        return nil
+    }
+
+    public var rawResponseString: String {
+        var parts = [rawResponseHeadString, ""]
+        if let body = rawResponseBodyString {
+            parts.append(body)
+        }
+        return parts.joined(separator: "\r\n")
     }
 }
 

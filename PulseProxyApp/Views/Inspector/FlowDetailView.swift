@@ -6,6 +6,7 @@ struct FlowDetailView: View {
 
     @State private var flow: CapturedFlow?
     @State private var selectedSection: DetailSection = .response
+    @State private var selectedRawPart: RawPart = .request
     @State private var showReplayComposer = false
     @State private var isQuickReplaying = false
     @State private var toastMessage: String?
@@ -16,6 +17,13 @@ struct FlowDetailView: View {
         case request = "请求"
         case response = "响应"
         case raw = "原始"
+
+        var id: String { rawValue }
+    }
+
+    enum RawPart: String, CaseIterable, Identifiable {
+        case request = "请求"
+        case response = "响应"
 
         var id: String { rawValue }
     }
@@ -239,16 +247,72 @@ struct FlowDetailView: View {
     }
 
     private func rawSection(_ flow: CapturedFlow) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            rawBlock(title: "请求原文", content: flow.rawRequestString)
-            rawBlock(title: "响应原文", content: flow.rawResponseString)
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom, spacing: 20) {
+                    ForEach(RawPart.allCases) { part in
+                        let active = selectedRawPart == part
+                        Button {
+                            selectedRawPart = part
+                        } label: {
+                            VStack(spacing: 8) {
+                                Text(part.rawValue)
+                                    .font(.subheadline.weight(active ? .semibold : .regular))
+                                    .foregroundStyle(active ? .primary : .secondary)
+                                Rectangle()
+                                    .fill(active ? Color.primary : Color.clear)
+                                    .frame(height: 1.5)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    PulseLinkButton(title: "复制完整报文") {
+                        let full = selectedRawPart == .request ? flow.rawRequestString : flow.rawResponseString
+                        UIPasteboard.general.string = full
+                        showToast("已复制完整\(selectedRawPart.rawValue)报文")
+                    }
+                    .padding(.bottom, 8)
+                }
+                PulseDivider()
+            }
+
+            switch selectedRawPart {
+            case .request:
+                rawBlock(title: "请求头", content: flow.rawRequestHeadString)
+                rawOptionalBlock(
+                    title: "请求体",
+                    content: flow.rawRequestBodyString,
+                    trailing: flow.requestBodySize > 0
+                        ? ByteCountFormatter.string(fromByteCount: Int64(flow.requestBodySize), countStyle: .file)
+                        : nil,
+                    emptyText: "无请求体"
+                )
+            case .response:
+                rawOptionalBlock(
+                    title: "响应头",
+                    content: (flow.statusCode != nil || !flow.responseHeaders.isEmpty)
+                        ? flow.rawResponseHeadString
+                        : nil,
+                    emptyText: "无响应头"
+                )
+                rawOptionalBlock(
+                    title: "响应结果",
+                    content: flow.rawResponseBodyString,
+                    trailing: flow.responseBodySize > 0 ? flow.formattedResponseSize : nil,
+                    emptyText: "无响应内容"
+                )
+            }
         }
     }
 
-    private func rawBlock(title: String, content: String) -> some View {
+    private func rawBlock(title: String, content: String, trailing: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                PulseSectionHeader(title: title)
+            HStack(spacing: 12) {
+                PulseSectionHeader(title: title, trailing: trailing)
                 PulseLinkButton(title: "复制") {
                     UIPasteboard.general.string = content
                     showToast("已复制\(title)")
@@ -258,8 +322,24 @@ struct FlowDetailView: View {
                 Text(content)
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .pulseBlock()
+        }
+    }
+
+    @ViewBuilder
+    private func rawOptionalBlock(title: String, content: String?, trailing: String? = nil, emptyText: String) -> some View {
+        if let content, !content.isEmpty {
+            rawBlock(title: title, content: content, trailing: trailing)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                PulseSectionHeader(title: title)
+                Text(emptyText)
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 11)
+            }
         }
     }
 
