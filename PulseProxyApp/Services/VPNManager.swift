@@ -45,6 +45,9 @@ final class VPNManager: ObservableObject {
             Task { @MainActor in
                 self.status = connection.status
                 self.connectedDate = connection.connectedDate
+                if self.manager == nil {
+                    await self.loadOrCreateManager()
+                }
                 if connection.status != .connected {
                     self.diagnostics = nil
                 }

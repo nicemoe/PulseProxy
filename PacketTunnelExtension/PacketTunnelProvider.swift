@@ -58,11 +58,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let networkSettings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "10.8.0.1")
         networkSettings.mtu = 1500
 
-        // Non-empty dummy RFC 2544 route activates NEProxySettings on iOS 16/17/18
-        // while keeping general internet TCP/UDP traffic on the native Wi-Fi/Cellular interface.
+        // Global default route activates system-wide NEProxySettings (Safari & all apps),
+        // while the two /1 excludedRoutes (0.0.0.0/1 + 128.0.0.0/1) have longer prefix match
+        // in the kernel routing table so all non-HTTP TCP/UDP/DNS and upstream proxy sockets
+        // continue directly over Wi-Fi/Cellular with zero packet loss and zero routing loop.
         let ipv4 = NEIPv4Settings(addresses: ["10.8.0.2"], subnetMasks: ["255.255.255.0"])
-        ipv4.includedRoutes = [
-            NEIPv4Route(destinationAddress: "198.18.0.0", subnetMask: "255.255.0.0")
+        ipv4.includedRoutes = [NEIPv4Route.default()]
+        ipv4.excludedRoutes = [
+            NEIPv4Route(destinationAddress: "0.0.0.0", subnetMask: "128.0.0.0"),
+            NEIPv4Route(destinationAddress: "128.0.0.0", subnetMask: "128.0.0.0")
         ]
         networkSettings.ipv4Settings = ipv4
 

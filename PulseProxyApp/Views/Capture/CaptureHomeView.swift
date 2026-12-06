@@ -207,8 +207,14 @@ struct CaptureHomeView: View {
                     if vpnManager.isRunning, let start = vpnManager.connectedDate {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                            let connText = vpnManager.diagnostics.map { " · 已接管 \($0.acceptedConnections) 连接" } ?? ""
-                            Text("127.0.0.1:\(AppConfig.proxyPort)\(connText) · \(formatElapsed(elapsed))")
+                            let statusInfo: String = {
+                                guard let d = vpnManager.diagnostics else {
+                                    return "正在连接隧道 XPC…"
+                                }
+                                let state = d.proxyListening ? "监听中" : "未监听"
+                                return "\(state) · 接管 \(d.acceptedConnections) · 录得 \(d.recordedFlows) · \(formatElapsed(elapsed))"
+                            }()
+                            Text(statusInfo)
                                 .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
@@ -284,6 +290,20 @@ struct CaptureHomeView: View {
             }
             .buttonStyle(.plain)
             .disabled(vpnManager.isTransitioning)
+
+            if vpnManager.isRunning {
+                Button {
+                    viewModel.sendProxySelfTestRequest()
+                } label: {
+                    Label("发送一条代理探测请求（验证抓包链路）", systemImage: "antenna.radiowaves.left.and.right")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(PulseTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(PulseTheme.accent)
+                }
+                .buttonStyle(.plain)
+            }
 
             // 3-Column Metrics Strip
             HStack(spacing: 0) {

@@ -144,6 +144,32 @@ final class CaptureViewModel: ObservableObject {
         showToast("已生成 5 条示例抓包记录")
     }
 
+    /// Fires a real HTTP/HTTPS request through the system proxy (`URLSessionConfiguration.default`)
+    /// so the user can verify end-to-end VPN tunnel interception with one tap.
+    func sendProxySelfTestRequest() {
+        Task {
+            guard let url = URL(string: "https://httpbin.org/get?pulse_probe=\(Int(Date().timeIntervalSince1970))") else { return }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue("PulseSelfTest/1.0", forHTTPHeaderField: "User-Agent")
+
+            let config = URLSessionConfiguration.default
+            config.requestCachePolicy = .reloadIgnoringLocalCacheData
+            let session = URLSession(configuration: config)
+            defer { session.finishTasksAndInvalidate() }
+
+            do {
+                let (_, response) = try await session.data(for: req)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                await syncFromTunnelNow()
+                showToast("探测请求返回 HTTP \(code)")
+            } catch {
+                await syncFromTunnelNow()
+                showToast("探测失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
     func sendLiveTestRequest() {
         Task {
             let draft = ReplayRequestDraft(
