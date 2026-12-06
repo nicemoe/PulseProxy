@@ -114,7 +114,7 @@ struct CaptureHomeView: View {
                         .padding(.bottom, 14)
                 }
             }
-            .navigationTitle(AppConfig.appName)
+            .navigationTitle("猎手")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
