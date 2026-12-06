@@ -34,10 +34,11 @@ struct HistoryHomeView: View {
                         viewModel.isShowingFilterSheet = true
                     } label: {
                         PulseToolbarCircleIcon(
-                            systemImage: "line.3.horizontal.decrease",
+                            glyph: .filter,
                             active: viewModel.query.hasActiveFilters
                         )
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("筛选")
                 }
             }
