@@ -7,7 +7,7 @@ import SQLite3
 public final class CaptureDatabase: @unchecked Sendable {
     public static let shared = CaptureDatabase()
 
-    private let queue = DispatchQueue(label: "com.pulseproxy.database", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "cn.nicemoe.hound.database", qos: .userInitiated)
     private var db: OpaquePointer?
     private let dbURL: URL
     private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)

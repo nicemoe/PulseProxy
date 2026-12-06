@@ -263,7 +263,7 @@ struct CertificateSetupView: View {
 
     private func prepareCertExport() {
         guard let der = try? CertificateAuthority.shared.rootCACertificateDER() else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PulseRootCA.cer")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("HoundRootCA.cer")
         try? der.write(to: url, options: .atomic)
         certExportURL = url
     }

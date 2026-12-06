@@ -8,7 +8,7 @@ public enum AppConfig {
     private static let tunnelSuffix = ".tunnel"
 
     public static var appBundleIdentifier: String {
-        let current = Bundle.main.bundleIdentifier ?? "com.pulseproxy.app"
+        let current = Bundle.main.bundleIdentifier ?? "cn.nicemoe.hound"
         if current.hasSuffix(tunnelSuffix) {
             return String(current.dropLast(tunnelSuffix.count))
         }
@@ -48,11 +48,11 @@ public enum AppConfig {
         if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: derived) != nil {
             return derived
         }
-        return "group.com.pulseproxy.app"
+        return "group.cn.nicemoe.hound"
     }
 
-    public static let caCommonName = "Pulse Local Root CA"
-    public static let caOrganization = "Pulse Network Debugger"
+    public static let caCommonName = "Hound Local Root CA"
+    public static let caOrganization = "Hound Network Debugger"
 
     /// Local HTTP/HTTPS MITM proxy port inside NEPacketTunnelProvider.
     public static let proxyPort: UInt16 = 9090
@@ -61,8 +61,8 @@ public enum AppConfig {
     public static let certServerPort: UInt16 = 8899
 
     /// Darwin notification posted whenever the tunnel records or updates a captured flow.
-    public static let flowDidUpdateNotification = "com.pulseproxy.app.flowDidUpdate"
-    public static let tunnelStatusNotification = "com.pulseproxy.app.tunnelStatusChanged"
+    public static let flowDidUpdateNotification = "cn.nicemoe.hound.flowDidUpdate"
+    public static let tunnelStatusNotification = "cn.nicemoe.hound.tunnelStatusChanged"
 
     /// Shared container directory (falls back to Application Support in previews/unconfigured environments).
     public static var sharedContainerURL: URL {
@@ -70,13 +70,13 @@ public enum AppConfig {
             return url
         }
         let fallback = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("PulseProxyShared", isDirectory: true)
+            .appendingPathComponent("HoundShared", isDirectory: true)
         try? FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
         return fallback
     }
 
     public static var databaseURL: URL {
-        sharedContainerURL.appendingPathComponent("pulse_captures.sqlite")
+        sharedContainerURL.appendingPathComponent("hound_captures.sqlite")
     }
 
     public static var caDirectoryURL: URL {

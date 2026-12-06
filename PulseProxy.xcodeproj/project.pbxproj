@@ -97,7 +97,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		B1E34D4ACAE20BEDF249FA78 /* Pulse.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B37DF3B1FD5ABB56A56E0465 /* Hound.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hound.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9F41BF2BB8C07C5CA27384DD /* PacketTunnelExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PacketTunnelExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DC401E8407F0E045D4F0D3D5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		8C954091D443B27050211576 /* PacketTunnelExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PacketTunnelExtension.entitlements"; sourceTree = "<group>"; };
@@ -393,7 +393,7 @@
 		5151B46607EBC8890D8DFCC2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B1E34D4ACAE20BEDF249FA78 /* Pulse.app */,
+				B37DF3B1FD5ABB56A56E0465 /* Hound.app */,
 				9F41BF2BB8C07C5CA27384DD /* PacketTunnelExtension.appex */,
 			);
 			name = Products;
@@ -418,7 +418,7 @@
 			);
 			name = PulseProxy;
 			productName = Pulse;
-			productReference = B1E34D4ACAE20BEDF249FA78 /* Pulse.app */;
+			productReference = B37DF3B1FD5ABB56A56E0465 /* Hound.app */;
 			productType = "com.apple.product-type.application";
 		};
 		1AFADFBE936F15872F3BCA04 /* PacketTunnelExtension */ = {
@@ -622,8 +622,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.pulseproxy.app;
-				PRODUCT_NAME = Pulse;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.nicemoe.hound;
+				PRODUCT_NAME = Hound;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
@@ -640,8 +640,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.pulseproxy.app;
-				PRODUCT_NAME = Pulse;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.nicemoe.hound;
+				PRODUCT_NAME = Hound;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;
@@ -658,7 +658,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.pulseproxy.app.tunnel;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.nicemoe.hound.tunnel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};
@@ -676,7 +676,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.pulseproxy.app.tunnel;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.nicemoe.hound.tunnel;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};

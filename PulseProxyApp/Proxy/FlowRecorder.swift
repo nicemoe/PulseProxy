@@ -1,8 +1,8 @@
 import Foundation
 
 extension Notification.Name {
-    static let pulseFlowDidUpdate = Notification.Name("com.pulseproxy.local.flowDidUpdate")
-    static let pulseDiagnosticsDidUpdate = Notification.Name("com.pulseproxy.local.diagnosticsDidUpdate")
+    static let pulseFlowDidUpdate = Notification.Name("cn.nicemoe.hound.local.flowDidUpdate")
+    static let pulseDiagnosticsDidUpdate = Notification.Name("cn.nicemoe.hound.local.diagnosticsDidUpdate")
 }
 
 /// In-process flow recorder running directly inside the Main App alongside `MITMProxyServer`.
@@ -12,7 +12,7 @@ final class FlowRecorder: @unchecked Sendable {
     let sessionId: String
     private let database: CaptureDatabase
     private let lock = NSLock()
-    private let notifyQueue = DispatchQueue(label: "com.pulseproxy.recorder.notify")
+    private let notifyQueue = DispatchQueue(label: "cn.nicemoe.hound.recorder.notify")
 
     private var lastNotifyTime: CFAbsoluteTime = 0
     private var pendingNotify = false

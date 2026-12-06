@@ -53,7 +53,7 @@ private final class ActiveObjectRegistry: @unchecked Sendable {
 final class MITMProxyServer: @unchecked Sendable {
     private let preferredPort: UInt16
     let recorder: FlowRecorder
-    private let listenerQueue = DispatchQueue(label: "com.pulseproxy.proxy.listener")
+    private let listenerQueue = DispatchQueue(label: "cn.nicemoe.hound.proxy.listener")
     private let registry = ActiveObjectRegistry()
     private var listener: NWListener?
 
@@ -191,7 +191,7 @@ final class MITMProxyServer: @unchecked Sendable {
 
     private func handleClientConnection(_ client: NWConnection) {
         // Dedicated serial queue per connection eliminates all data races between client & upstream callbacks
-        let connQueue = DispatchQueue(label: "com.pulseproxy.proxy.conn")
+        let connQueue = DispatchQueue(label: "cn.nicemoe.hound.proxy.conn")
         let handler = ProxyConnectionHandler(
             client: client,
             recorder: recorder,
@@ -457,7 +457,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             guard let self, !self.finished else { return }
             switch state {
             case .ready:
-                let okData = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
+                let okData = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Hound\r\n\r\n".utf8)
                 self.client.send(content: okData, completion: .contentProcessed { sendErr in
                     if sendErr != nil {
                         upstream.cancel()
@@ -579,7 +579,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             )
 
             // Use a fresh serial queue for the bridge so decryptedClient/upstream never contend with TCPPipe
-            let bridgeQueue = DispatchQueue(label: "com.pulseproxy.proxy.bridge")
+            let bridgeQueue = DispatchQueue(label: "cn.nicemoe.hound.proxy.bridge")
             let bridge = HTTPTransactionBridge(
                 client: decryptedClient,
                 upstream: upstream,
@@ -636,7 +636,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     case .ready:
                         loopbackClient.stateUpdateHandler = nil
                         let clientConn = self.client
-                        let ok = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
+                        let ok = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Hound\r\n\r\n".utf8)
                         clientConn.send(content: ok, completion: .contentProcessed { [weak self] sendErr in
                             if sendErr != nil {
                                 loopbackClient.cancel()

@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "7608CD4C45BF50B50027CF79"
-               BuildableName = "Pulse.app"
+               BuildableName = "Hound.app"
                BlueprintName = "PulseProxy"
                ReferencedContainer = "container:PulseProxy.xcodeproj">
             </BuildableReference>
@@ -37,7 +37,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7608CD4C45BF50B50027CF79"
-            BuildableName = "Pulse.app"
+            BuildableName = "Hound.app"
             BlueprintName = "PulseProxy"
             ReferencedContainer = "container:PulseProxy.xcodeproj">
          </BuildableReference>
@@ -54,7 +54,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7608CD4C45BF50B50027CF79"
-            BuildableName = "Pulse.app"
+            BuildableName = "Hound.app"
             BlueprintName = "PulseProxy"
             ReferencedContainer = "container:PulseProxy.xcodeproj">
          </BuildableReference>

@@ -67,7 +67,7 @@ public final class CertificateAuthority: @unchecked Sendable {
     private var identityOrder: [String] = []
     private let maxCachedIdentities = 40
 
-    private static let leafKeyTag = "com.pulseproxy.leaf.privatekey".data(using: .utf8)!
+    private static let leafKeyTag = "cn.nicemoe.hound.leaf.privatekey".data(using: .utf8)!
 
     private struct CAMetadata: Codable {
         let commonName: String
@@ -804,7 +804,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         }
 
         // 2. Replace any previous leaf certificate with the same host label
-        let certLabel = "com.pulseproxy.leaf.cert.\(host)"
+        let certLabel = "cn.nicemoe.hound.leaf.cert.\(host)"
         let deleteCertQuery: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecAttrLabel as String: certLabel

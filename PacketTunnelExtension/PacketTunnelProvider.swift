@@ -12,7 +12,7 @@ import NetworkExtension
 /// The watchdog only acts after the proxy has answered at least once, so a probe that can never
 /// reach the app cannot disable capture.
 final class PacketTunnelProvider: NEPacketTunnelProvider {
-    private let watchdogQueue = DispatchQueue(label: "com.pulseproxy.tunnel.watchdog")
+    private let watchdogQueue = DispatchQueue(label: "cn.nicemoe.hound.tunnel.watchdog")
     private var watchdogTimer: DispatchSourceTimer?
     private var proxyPort = Int(AppConfig.proxyPort)
     private var proxyApplied = true
