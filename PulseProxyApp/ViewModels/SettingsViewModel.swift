@@ -1,0 +1,71 @@
+import Combine
+import Foundation
+
+@MainActor
+final class SettingsViewModel: ObservableObject {
+    @Published var settings: ProxySettings
+    @Published var caInfo: RootCAInfo?
+    @Published var sessionCount: Int = 0
+    @Published var flowCount: Int = 0
+    @Published var dbSizeBytes: Int64 = 0
+    @Published var statusAlert: String?
+
+    init() {
+        self.settings = ProxySettings.load()
+        refresh()
+    }
+
+    func refresh() {
+        settings = ProxySettings.load()
+        caInfo = CertificateAuthority.shared.rootCAInfo()
+        let stats = CaptureDatabase.shared.fetchStats()
+        sessionCount = stats.sessionCount
+        flowCount = stats.flowCount
+        dbSizeBytes = stats.dbSizeBytes
+    }
+
+    func saveSettings() {
+        settings.save()
+    }
+
+    func ensureRootCA() {
+        do {
+            _ = try CertificateAuthority.shared.ensureRootCA()
+            caInfo = CertificateAuthority.shared.rootCAInfo()
+        } catch {
+            statusAlert = error.localizedDescription
+        }
+    }
+
+    func regenerateRootCA() {
+        do {
+            _ = try CertificateAuthority.shared.regenerateRootCA()
+            caInfo = CertificateAuthority.shared.rootCAInfo()
+            statusAlert = "已重新生成本地根证书，请重新安装描述文件并在系统设置中开启完全信任。"
+        } catch {
+            statusAlert = error.localizedDescription
+        }
+    }
+
+    func addBypassHost(_ host: String) {
+        let cleaned = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !cleaned.isEmpty, !settings.bypassHosts.contains(cleaned) else { return }
+        settings.bypassHosts.append(cleaned)
+        settings.save()
+    }
+
+    func removeBypassHosts(at offsets: IndexSet) {
+        settings.bypassHosts.remove(atOffsets: offsets)
+        settings.save()
+    }
+
+    func clearAllHistory() {
+        CaptureDatabase.shared.deleteAllData()
+        refresh()
+        DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+    }
+
+    var formattedDBSize: String {
+        ByteCountFormatter.string(fromByteCount: dbSizeBytes, countStyle: .file)
+    }
+}

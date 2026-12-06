@@ -1,0 +1,1069 @@
+import Foundation
+import Network
+import Security
+
+/// Local HTTP/HTTPS MITM proxy server built purely on Apple's `Network.framework`.
+///
+/// Architecture:
+/// - Plain HTTP requests are parsed, rewritten to origin-form, forwarded upstream, and recorded.
+/// - HTTPS `CONNECT` tunnels check `ProxySettings.shouldBypassMITM(host:)`:
+///   - If bypassed: raw TCP tunnel (`CONNECT` metadata recorded).
+///   - If MITM enabled: spawns an ephemeral loopback TLS `NWListener` configured with a dynamically
+///     signed `SecIdentity` for `host` (ALPN `http/1.1`), pipes client TLS bytes into it, and parses
+///     decrypted HTTP/1.1 requests & responses bidirectionally with upstream TLS!
+final class MITMProxyServer: @unchecked Sendable {
+    private let port: UInt16
+    private let recorder: FlowRecorder
+    private let queue = DispatchQueue(label: "com.pulseproxy.proxy.server", attributes: .concurrent)
+    private var listener: NWListener?
+
+    init(port: UInt16 = AppConfig.proxyPort, sessionId: String) {
+        self.port = port
+        self.recorder = FlowRecorder(sessionId: sessionId)
+    }
+
+    func start() throws {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+            throw NSError(domain: "MITMProxyServer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid proxy port"])
+        }
+
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
+
+        let listener = try NWListener(using: params)
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.handleClientConnection(connection)
+        }
+        listener.stateUpdateHandler = { _ in }
+        listener.start(queue: queue)
+        self.listener = listener
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+    }
+
+    private func handleClientConnection(_ client: NWConnection) {
+        let handler = ProxyConnectionHandler(client: client, recorder: recorder, queue: queue)
+        handler.start()
+    }
+}
+
+// MARK: - Per-Connection Handler
+
+private final class ProxyConnectionHandler: @unchecked Sendable {
+    private let client: NWConnection
+    private let recorder: FlowRecorder
+    private let queue: DispatchQueue
+    private var initialBuffer = Data()
+
+    init(client: NWConnection, recorder: FlowRecorder, queue: DispatchQueue) {
+        self.client = client
+        self.recorder = recorder
+        self.queue = queue
+    }
+
+    func start() {
+        client.stateUpdateHandler = { [weak self] state in
+            if case .ready = state {
+                self?.readInitialRequestHead()
+            } else if case .failed = state {
+                self?.client.cancel()
+            }
+        }
+        client.start(queue: queue)
+    }
+
+    private func readInitialRequestHead() {
+        client.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let data, !data.isEmpty {
+                self.initialBuffer.append(data)
+                if let reqHead = HTTPParser.parseRequestHead(from: self.initialBuffer) {
+                    if reqHead.method == "CONNECT" {
+                        self.handleConnect(reqHead)
+                    } else {
+                        self.handlePlainHTTP(firstHead: reqHead, initialBuffer: self.initialBuffer)
+                    }
+                    return
+                }
+                if self.initialBuffer.count > 65_536 {
+                    self.client.cancel()
+                    return
+                }
+            }
+            if isComplete || error != nil {
+                self.client.cancel()
+                return
+            }
+            self.readInitialRequestHead()
+        }
+    }
+
+    // MARK: - Plain HTTP Proxy
+
+    private func handlePlainHTTP(firstHead: HTTPRequestHead, initialBuffer: Data) {
+        let targetInfo = resolvePlainHTTPTarget(head: firstHead)
+        guard let host = targetInfo.host, !host.isEmpty else {
+            sendErrorResponse(status: "400 Bad Request", on: client)
+            return
+        }
+
+        let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: targetInfo.port)) ?? .http
+        let upstream = NWConnection(
+            host: NWEndpoint.Host(host),
+            port: nwPort,
+            using: .tcp
+        )
+
+        let bridge = HTTPTransactionBridge(
+            client: client,
+            upstream: upstream,
+            host: host,
+            port: targetInfo.port,
+            scheme: "http",
+            isHTTPS: false,
+            isDecrypted: false,
+            recorder: recorder,
+            queue: queue,
+            initialClientData: initialBuffer
+        )
+        bridge.start()
+    }
+
+    private func resolvePlainHTTPTarget(head: HTTPRequestHead) -> (host: String?, port: Int) {
+        if head.target.lowercased().hasPrefix("http://"), let url = URL(string: head.target) {
+            return (url.host, url.port ?? 80)
+        }
+        if let hostHeader = head.headerValue(for: "host") {
+            let parsed = HTTPParser.parseAuthority(hostHeader, defaultPort: 80)
+            return (parsed.host, parsed.port)
+        }
+        return (nil, 80)
+    }
+
+    // MARK: - HTTPS CONNECT (MITM or Passthrough Tunnel)
+
+    private func handleConnect(_ head: HTTPRequestHead) {
+        let (host, port) = HTTPParser.parseAuthority(head.target, defaultPort: 443)
+        let settings = ProxySettings.load()
+
+        if settings.shouldBypassMITM(host: host) {
+            startPassthroughTunnel(host: host, port: port, reason: nil)
+            return
+        }
+
+        // Attempt MITM TLS interception via ephemeral loopback TLS NWListener
+        do {
+            let identity = try CertificateAuthority.shared.identity(forHost: host)
+            startMITMTunnel(host: host, port: port, identity: identity, settings: settings)
+        } catch {
+            // Fallback gracefully to passthrough tunnel if certificate generation fails
+            startPassthroughTunnel(host: host, port: port, reason: "证书签发失败，已降级直通: \(error.localizedDescription)")
+        }
+    }
+
+    private func startPassthroughTunnel(host: String, port: Int, reason: String?) {
+        let startTime = Date()
+        let flowId = UUID().uuidString
+        let urlString = "https://\(host)\(port == 443 ? "" : ":\(port)")"
+
+        let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) ?? .https
+        let upstream = NWConnection(
+            host: NWEndpoint.Host(host),
+            port: nwPort,
+            using: .tcp
+        )
+
+        upstream.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                let okData = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
+                self.client.send(content: okData, completion: .contentProcessed { sendErr in
+                    if sendErr != nil {
+                        self.client.cancel()
+                        upstream.cancel()
+                        return
+                    }
+                    let flow = CapturedFlow(
+                        id: flowId,
+                        sessionId: self.recorder.sessionId,
+                        createdAt: startTime,
+                        completedAt: Date(),
+                        durationMs: Int(Date().timeIntervalSince(startTime) * 1000),
+                        method: "CONNECT",
+                        scheme: "https",
+                        host: host,
+                        port: port,
+                        path: "/",
+                        url: urlString,
+                        statusCode: 200,
+                        statusText: "Tunnel (未解密)",
+                        isHTTPS: true,
+                        isDecrypted: false,
+                        errorMessage: reason
+                    )
+                    self.recorder.record(flow)
+                    TCPPipe.connect(self.client, upstream)
+                })
+            case .failed(let err):
+                let flow = CapturedFlow(
+                    id: flowId,
+                    sessionId: self.recorder.sessionId,
+                    createdAt: startTime,
+                    completedAt: Date(),
+                    durationMs: Int(Date().timeIntervalSince(startTime) * 1000),
+                    method: "CONNECT",
+                    scheme: "https",
+                    host: host,
+                    port: port,
+                    path: "/",
+                    url: urlString,
+                    isHTTPS: true,
+                    isDecrypted: false,
+                    errorMessage: "连接上游失败: \(err.localizedDescription)"
+                )
+                self.recorder.record(flow)
+                self.sendErrorResponse(status: "502 Bad Gateway", on: self.client)
+                upstream.cancel()
+            default:
+                break
+            }
+        }
+        upstream.start(queue: queue)
+    }
+
+    private func startMITMTunnel(host: String, port: Int, identity: SecIdentity, settings: ProxySettings) {
+        guard let secIdentity = sec_identity_create(identity) else {
+            startPassthroughTunnel(host: host, port: port, reason: "无法构建 sec_identity")
+            return
+        }
+
+        let tlsOptions = NWProtocolTLS.Options()
+        sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions, secIdentity)
+        sec_protocol_options_set_min_tls_protocol_version(tlsOptions.securityProtocolOptions, .TLSv12)
+        // Force HTTP/1.1 ALPN so the client sends HTTP/1.1 inside the decrypted TLS tunnel
+        sec_protocol_options_add_tls_application_protocol(tlsOptions.securityProtocolOptions, "http/1.1")
+
+        let serverParams = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
+        serverParams.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+
+        let ephemeralListener: NWListener
+        do {
+            ephemeralListener = try NWListener(using: serverParams)
+        } catch {
+            startPassthroughTunnel(host: host, port: port, reason: "TLS Listener 创建失败: \(error.localizedDescription)")
+            return
+        }
+
+        let connectStart = Date()
+        var accepted = false
+
+        ephemeralListener.newConnectionHandler = { [weak self] decryptedClient in
+            guard let self else {
+                decryptedClient.cancel()
+                return
+            }
+            if accepted {
+                decryptedClient.cancel()
+                return
+            }
+            accepted = true
+            // Stop listening immediately once our single loopback tunnel connects
+            ephemeralListener.cancel()
+
+            let upstreamTLS = NWProtocolTLS.Options()
+            sec_protocol_options_set_tls_server_name(upstreamTLS.securityProtocolOptions, host)
+            sec_protocol_options_add_tls_application_protocol(upstreamTLS.securityProtocolOptions, "http/1.1")
+            if settings.allowInsecureUpstreamTLS {
+                sec_protocol_options_set_verify_block(
+                    upstreamTLS.securityProtocolOptions,
+                    { _, _, completion in completion(true) },
+                    self.queue
+                )
+            }
+
+            let upstreamParams = NWParameters(tls: upstreamTLS, tcp: NWProtocolTCP.Options())
+            let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) ?? .https
+            let upstream = NWConnection(
+                host: NWEndpoint.Host(host),
+                port: nwPort,
+                using: upstreamParams
+            )
+
+            let bridge = HTTPTransactionBridge(
+                client: decryptedClient,
+                upstream: upstream,
+                host: host,
+                port: port,
+                scheme: "https",
+                isHTTPS: true,
+                isDecrypted: true,
+                recorder: self.recorder,
+                queue: self.queue,
+                initialClientData: Data(),
+                onHandshakeFailure: { [weak self] tlsError in
+                    guard let self else { return }
+                    let flow = CapturedFlow(
+                        sessionId: self.recorder.sessionId,
+                        createdAt: connectStart,
+                        completedAt: Date(),
+                        durationMs: Int(Date().timeIntervalSince(connectStart) * 1000),
+                        method: "CONNECT",
+                        scheme: "https",
+                        host: host,
+                        port: port,
+                        path: "/",
+                        url: "https://\(host)\(port == 443 ? "" : ":\(port)")",
+                        isHTTPS: true,
+                        isDecrypted: false,
+                        errorMessage: "HTTPS 握手失败（请确认已信任根证书，或该 App 启用了 SSL Pinning 可加入直通白名单）: \(tlsError)"
+                    )
+                    self.recorder.record(flow)
+                }
+            )
+            bridge.start()
+        }
+
+        ephemeralListener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                guard let boundPort = ephemeralListener.port else {
+                    ephemeralListener.cancel()
+                    self.client.cancel()
+                    return
+                }
+                // Connect raw TCP loopback into our ephemeral TLS terminator
+                let loopbackClient = NWConnection(host: .ipv4(.loopback), port: boundPort, using: .tcp)
+                loopbackClient.stateUpdateHandler = { loopState in
+                    switch loopState {
+                    case .ready:
+                        let ok = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
+                        self.client.send(content: ok, completion: .contentProcessed { sendErr in
+                            if sendErr != nil {
+                                self.client.cancel()
+                                loopbackClient.cancel()
+                                ephemeralListener.cancel()
+                                return
+                            }
+                            TCPPipe.connect(self.client, loopbackClient)
+                        })
+                    case .failed:
+                        self.client.cancel()
+                        loopbackClient.cancel()
+                        ephemeralListener.cancel()
+                    default:
+                        break
+                    }
+                }
+                loopbackClient.start(queue: self.queue)
+            case .failed:
+                ephemeralListener.cancel()
+                self.client.cancel()
+            default:
+                break
+            }
+        }
+
+        ephemeralListener.start(queue: queue)
+    }
+
+    private func sendErrorResponse(status: String, on conn: NWConnection) {
+        let raw = "HTTP/1.1 \(status)\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        conn.send(content: Data(raw.utf8), completion: .contentProcessed { _ in
+            conn.cancel()
+        })
+    }
+}
+
+// MARK: - Bidirectional Raw TCP Pipe
+
+private enum TCPPipe {
+    static func connect(_ a: NWConnection, _ b: NWConnection) {
+        forward(from: a, to: b)
+        forward(from: b, to: a)
+    }
+
+    private static func forward(from source: NWConnection, to destination: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { data, _, isComplete, error in
+            if let data, !data.isEmpty {
+                destination.send(content: data, completion: .contentProcessed { sendError in
+                    if sendError != nil {
+                        source.cancel()
+                        destination.cancel()
+                        return
+                    }
+                    if isComplete {
+                        destination.cancel()
+                        source.cancel()
+                    } else {
+                        forward(from: source, to: destination)
+                    }
+                })
+            } else if isComplete || error != nil {
+                destination.cancel()
+                source.cancel()
+            } else {
+                forward(from: source, to: destination)
+            }
+        }
+    }
+}
+
+// MARK: - HTTP/1.1 Transaction Bridge (Keep-Alive capable, Streaming + Recording)
+
+private final class HTTPTransactionBridge: @unchecked Sendable {
+    private let client: NWConnection
+    private let upstream: NWConnection
+    private let host: String
+    private let port: Int
+    private let scheme: String
+    private let isHTTPS: Bool
+    private let isDecrypted: Bool
+    private let recorder: FlowRecorder
+    private let queue: DispatchQueue
+    private let onHandshakeFailure: ((String) -> Void)?
+
+    private var clientBuffer: Data
+    private var upstreamBuffer = Data()
+    private var clientReady = false
+    private var upstreamReady = false
+    private var startedTransactions = false
+    private var closed = false
+    private var completedAnyRequest = false
+
+    private let maxBodyBytes: Int
+
+    init(
+        client: NWConnection,
+        upstream: NWConnection,
+        host: String,
+        port: Int,
+        scheme: String,
+        isHTTPS: Bool,
+        isDecrypted: Bool,
+        recorder: FlowRecorder,
+        queue: DispatchQueue,
+        initialClientData: Data,
+        onHandshakeFailure: ((String) -> Void)? = nil
+    ) {
+        self.client = client
+        self.upstream = upstream
+        self.host = host
+        self.port = port
+        self.scheme = scheme
+        self.isHTTPS = isHTTPS
+        self.isDecrypted = isDecrypted
+        self.recorder = recorder
+        self.queue = queue
+        self.clientBuffer = initialClientData
+        self.onHandshakeFailure = onHandshakeFailure
+        self.maxBodyBytes = ProxySettings.load().maxStoredBodyBytes
+    }
+
+    func start() {
+        client.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.clientReady = true
+                self.beginIfReady()
+            case .failed(let err):
+                if !self.completedAnyRequest {
+                    self.onHandshakeFailure?(err.localizedDescription)
+                }
+                self.teardown()
+            case .cancelled:
+                self.teardown()
+            default:
+                break
+            }
+        }
+
+        upstream.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.upstreamReady = true
+                self.beginIfReady()
+            case .failed(let err):
+                if !self.completedAnyRequest {
+                    self.onHandshakeFailure?("上游连接失败: \(err.localizedDescription)")
+                }
+                self.teardown()
+            case .cancelled:
+                self.teardown()
+            default:
+                break
+            }
+        }
+
+        // Plain HTTP client is already started; decrypted TLS client needs start()
+        if isHTTPS {
+            client.start(queue: queue)
+        } else {
+            clientReady = true
+        }
+        upstream.start(queue: queue)
+    }
+
+    private func beginIfReady() {
+        guard clientReady, upstreamReady, !startedTransactions, !closed else { return }
+        startedTransactions = true
+        readNextRequest()
+    }
+
+    // MARK: - Read & Forward One HTTP Request
+
+    private func readNextRequest() {
+        guard !closed else { return }
+        if let head = HTTPParser.parseRequestHead(from: clientBuffer) {
+            processRequest(head: head)
+            return
+        }
+        client.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if let data, !data.isEmpty {
+                self.clientBuffer.append(data)
+                if let head = HTTPParser.parseRequestHead(from: self.clientBuffer) {
+                    self.processRequest(head: head)
+                    return
+                }
+            }
+            if isComplete || error != nil {
+                self.teardown()
+                return
+            }
+            self.readNextRequest()
+        }
+    }
+
+    private func processRequest(head: HTTPRequestHead) {
+        let requestStartedAt = Date()
+        let flowId = UUID().uuidString
+
+        // Normalize target to origin-form path for upstream
+        let (resolvedHost, resolvedPort, originTarget, pathOnly, queryOnly, fullURL) = normalizeTarget(head: head)
+
+        // Consume header bytes from clientBuffer
+        clientBuffer.removeSubrange(0..<head.headerEndIndex)
+
+        let rewrittenHeader = HTTPParser.serializeOriginRequestHead(
+            method: head.method,
+            originTarget: originTarget,
+            version: head.version,
+            headers: head.headers
+        )
+
+        readRequestBody(head: head, collectedRaw: Data()) { [weak self] rawBody, decodedBody, totalSize in
+            guard let self, !self.closed else { return }
+
+            var payloadToSend = rewrittenHeader
+            if !rawBody.isEmpty {
+                payloadToSend.append(rawBody)
+            }
+
+            let reqContentEncoding = head.headerValue(for: "content-encoding")
+            let storedReqBody = CompressionHelper.decompressIfNeeded(decodedBody, contentEncoding: reqContentEncoding)
+
+            let initialFlow = CapturedFlow(
+                id: flowId,
+                sessionId: self.recorder.sessionId,
+                createdAt: requestStartedAt,
+                method: head.method,
+                scheme: self.scheme,
+                host: resolvedHost,
+                port: resolvedPort,
+                path: pathOnly,
+                query: queryOnly,
+                url: fullURL,
+                protocolVersion: head.version,
+                requestHeaders: head.headers,
+                requestBody: storedReqBody.isEmpty ? nil : storedReqBody,
+                requestBodySize: totalSize,
+                requestContentType: head.headerValue(for: "content-type"),
+                isHTTPS: self.isHTTPS,
+                isDecrypted: self.isDecrypted
+            )
+
+            self.upstream.send(content: payloadToSend, completion: .contentProcessed { sendErr in
+                if let sendErr {
+                    var failedFlow = initialFlow
+                    failedFlow.completedAt = Date()
+                    failedFlow.durationMs = Int(Date().timeIntervalSince(requestStartedAt) * 1000)
+                    failedFlow.errorMessage = "发送请求失败: \(sendErr.localizedDescription)"
+                    self.recorder.record(failedFlow)
+                    self.teardown()
+                    return
+                }
+                self.readAndForwardResponse(for: initialFlow, requestHead: head, startedAt: requestStartedAt)
+            })
+        }
+    }
+
+    private func readRequestBody(
+        head: HTTPRequestHead,
+        collectedRaw: Data,
+        completion: @escaping (Data, Data, Int) -> Void
+    ) {
+        if head.isChunked {
+            var raw = collectedRaw
+            if !clientBuffer.isEmpty {
+                raw.append(clientBuffer)
+                clientBuffer.removeAll(keepingCapacity: true)
+            }
+            let parsed = HTTPParser.parseChunkedBody(raw, maxCaptureBytes: maxBodyBytes)
+            if parsed.isComplete {
+                let exactRaw = raw.subdata(in: 0..<parsed.consumed)
+                if parsed.consumed < raw.count {
+                    clientBuffer = raw.subdata(in: parsed.consumed..<raw.count)
+                }
+                completion(exactRaw, parsed.decoded, parsed.decoded.count)
+                return
+            }
+            client.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+                guard let self, !self.closed else { return }
+                var nextRaw = raw
+                if let data, !data.isEmpty { nextRaw.append(data) }
+                if isComplete || error != nil {
+                    let finalParsed = HTTPParser.parseChunkedBody(nextRaw, maxCaptureBytes: self.maxBodyBytes)
+                    completion(nextRaw, finalParsed.decoded, finalParsed.decoded.count)
+                    return
+                }
+                self.readRequestBody(head: head, collectedRaw: nextRaw, completion: completion)
+            }
+            return
+        }
+
+        let expectedLength = head.contentLength ?? 0
+        if expectedLength <= 0 {
+            completion(Data(), Data(), 0)
+            return
+        }
+
+        var raw = collectedRaw
+        if !clientBuffer.isEmpty {
+            let needed = expectedLength - raw.count
+            let take = min(needed, clientBuffer.count)
+            raw.append(clientBuffer.subdata(in: 0..<take))
+            clientBuffer.removeSubrange(0..<take)
+        }
+
+        if raw.count >= expectedLength {
+            let capped = raw.count > maxBodyBytes ? raw.subdata(in: 0..<maxBodyBytes) : raw
+            completion(raw, capped, raw.count)
+            return
+        }
+
+        client.receive(minimumIncompleteLength: 1, maximumLength: min(65_536, expectedLength - raw.count)) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            var nextRaw = raw
+            if let data, !data.isEmpty { nextRaw.append(data) }
+            if nextRaw.count >= expectedLength || isComplete || error != nil {
+                let capped = nextRaw.count > self.maxBodyBytes ? nextRaw.subdata(in: 0..<self.maxBodyBytes) : nextRaw
+                completion(nextRaw, capped, nextRaw.count)
+                return
+            }
+            self.readRequestBody(head: head, collectedRaw: nextRaw, completion: completion)
+        }
+    }
+
+    // MARK: - Read & Forward One HTTP Response
+
+    private func readAndForwardResponse(for flow: CapturedFlow, requestHead: HTTPRequestHead, startedAt: Date) {
+        guard !closed else { return }
+        if let resHead = HTTPParser.parseResponseHead(from: upstreamBuffer) {
+            forwardResponse(flow: flow, requestHead: requestHead, resHead: resHead, startedAt: startedAt)
+            return
+        }
+        upstream.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if let data, !data.isEmpty {
+                self.upstreamBuffer.append(data)
+                if let resHead = HTTPParser.parseResponseHead(from: self.upstreamBuffer) {
+                    self.forwardResponse(flow: flow, requestHead: requestHead, resHead: resHead, startedAt: startedAt)
+                    return
+                }
+            }
+            if isComplete || error != nil {
+                var failedFlow = flow
+                failedFlow.completedAt = Date()
+                failedFlow.durationMs = Int(Date().timeIntervalSince(startedAt) * 1000)
+                failedFlow.errorMessage = error?.localizedDescription ?? "上游提前关闭连接"
+                self.recorder.record(failedFlow)
+                self.teardown()
+                return
+            }
+            self.readAndForwardResponse(for: flow, requestHead: requestHead, startedAt: startedAt)
+        }
+    }
+
+    private func forwardResponse(
+        flow: CapturedFlow,
+        requestHead: HTTPRequestHead,
+        resHead: HTTPResponseHead,
+        startedAt: Date
+    ) {
+        let headerBytes = upstreamBuffer.subdata(in: 0..<resHead.headerEndIndex)
+        upstreamBuffer.removeSubrange(0..<resHead.headerEndIndex)
+
+        // Immediately send response headers to client for low TTFB
+        client.send(content: headerBytes, completion: .contentProcessed { [weak self] sendErr in
+            guard let self else { return }
+            if sendErr != nil {
+                self.teardown()
+                return
+            }
+
+            // No-body responses (204, 304, 1xx, HEAD)
+            if resHead.hasNoBody(forRequestMethod: requestHead.method) {
+                self.finishTransaction(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    capturedBody: Data(),
+                    totalBodySize: 0,
+                    startedAt: startedAt,
+                    connectionClosedByUpstream: false
+                )
+                return
+            }
+
+            if resHead.isChunked {
+                self.streamChunkedResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    rawAccumulator: Data()
+                )
+            } else if let contentLength = resHead.contentLength {
+                self.streamFixedLengthResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    expectedLength: contentLength,
+                    receivedSoFar: 0,
+                    capturedBody: Data()
+                )
+            } else {
+                self.streamUntilEOFResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    totalBytes: 0,
+                    capturedBody: Data()
+                )
+            }
+        })
+    }
+
+    private func streamFixedLengthResponseBody(
+        flow: CapturedFlow,
+        requestHead: HTTPRequestHead,
+        resHead: HTTPResponseHead,
+        startedAt: Date,
+        expectedLength: Int,
+        receivedSoFar: Int,
+        capturedBody: Data
+    ) {
+        var total = receivedSoFar
+        var captured = capturedBody
+
+        if !upstreamBuffer.isEmpty && total < expectedLength {
+            let needed = expectedLength - total
+            let take = min(needed, upstreamBuffer.count)
+            let chunk = upstreamBuffer.subdata(in: 0..<take)
+            upstreamBuffer.removeSubrange(0..<take)
+            total += take
+            if captured.count < maxBodyBytes {
+                captured.append(chunk.prefix(maxBodyBytes - captured.count))
+            }
+
+            client.send(content: chunk, completion: .contentProcessed { [weak self] err in
+                guard let self else { return }
+                if err != nil { self.teardown(); return }
+                if total >= expectedLength {
+                    self.finishTransaction(
+                        flow: flow,
+                        requestHead: requestHead,
+                        resHead: resHead,
+                        capturedBody: captured,
+                        totalBodySize: total,
+                        startedAt: startedAt,
+                        connectionClosedByUpstream: false
+                    )
+                } else {
+                    self.streamFixedLengthResponseBody(
+                        flow: flow,
+                        requestHead: requestHead,
+                        resHead: resHead,
+                        startedAt: startedAt,
+                        expectedLength: expectedLength,
+                        receivedSoFar: total,
+                        capturedBody: captured
+                    )
+                }
+            })
+            return
+        }
+
+        if total >= expectedLength {
+            finishTransaction(
+                flow: flow,
+                requestHead: requestHead,
+                resHead: resHead,
+                capturedBody: captured,
+                totalBodySize: total,
+                startedAt: startedAt,
+                connectionClosedByUpstream: false
+            )
+            return
+        }
+
+        upstream.receive(minimumIncompleteLength: 1, maximumLength: min(32_768, expectedLength - total)) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if let data, !data.isEmpty {
+                self.upstreamBuffer.append(data)
+                self.streamFixedLengthResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    expectedLength: expectedLength,
+                    receivedSoFar: total,
+                    capturedBody: captured
+                )
+                return
+            }
+            if isComplete || error != nil {
+                self.finishTransaction(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    capturedBody: captured,
+                    totalBodySize: total,
+                    startedAt: startedAt,
+                    connectionClosedByUpstream: true
+                )
+            }
+        }
+    }
+
+    private func streamChunkedResponseBody(
+        flow: CapturedFlow,
+        requestHead: HTTPRequestHead,
+        resHead: HTTPResponseHead,
+        startedAt: Date,
+        rawAccumulator: Data
+    ) {
+        var raw = rawAccumulator
+        if !upstreamBuffer.isEmpty {
+            let chunk = upstreamBuffer
+            upstreamBuffer.removeAll(keepingCapacity: true)
+            raw.append(chunk)
+
+            let parsed = HTTPParser.parseChunkedBody(raw, maxCaptureBytes: maxBodyBytes)
+            let bytesToSend: Data
+            if parsed.isComplete {
+                let alreadySent = raw.count - chunk.count
+                let endOffset = parsed.consumed
+                bytesToSend = endOffset > alreadySent ? raw.subdata(in: alreadySent..<endOffset) : Data()
+                if parsed.consumed < raw.count {
+                    upstreamBuffer = raw.subdata(in: parsed.consumed..<raw.count)
+                }
+            } else {
+                bytesToSend = chunk
+            }
+
+            let finalizeIfDone = { [weak self] in
+                guard let self else { return }
+                if parsed.isComplete {
+                    self.finishTransaction(
+                        flow: flow,
+                        requestHead: requestHead,
+                        resHead: resHead,
+                        capturedBody: parsed.decoded,
+                        totalBodySize: parsed.decoded.count,
+                        startedAt: startedAt,
+                        connectionClosedByUpstream: false
+                    )
+                } else {
+                    self.streamChunkedResponseBody(
+                        flow: flow,
+                        requestHead: requestHead,
+                        resHead: resHead,
+                        startedAt: startedAt,
+                        rawAccumulator: raw
+                    )
+                }
+            }
+
+            if bytesToSend.isEmpty {
+                finalizeIfDone()
+            } else {
+                client.send(content: bytesToSend, completion: .contentProcessed { [weak self] err in
+                    if err != nil { self?.teardown(); return }
+                    finalizeIfDone()
+                })
+            }
+            return
+        }
+
+        upstream.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if let data, !data.isEmpty {
+                self.upstreamBuffer.append(data)
+                self.streamChunkedResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    rawAccumulator: raw
+                )
+                return
+            }
+            if isComplete || error != nil {
+                let parsed = HTTPParser.parseChunkedBody(raw, maxCaptureBytes: self.maxBodyBytes)
+                self.finishTransaction(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    capturedBody: parsed.decoded,
+                    totalBodySize: parsed.decoded.count,
+                    startedAt: startedAt,
+                    connectionClosedByUpstream: true
+                )
+            }
+        }
+    }
+
+    private func streamUntilEOFResponseBody(
+        flow: CapturedFlow,
+        requestHead: HTTPRequestHead,
+        resHead: HTTPResponseHead,
+        startedAt: Date,
+        totalBytes: Int,
+        capturedBody: Data
+    ) {
+        var total = totalBytes
+        var captured = capturedBody
+
+        if !upstreamBuffer.isEmpty {
+            let chunk = upstreamBuffer
+            upstreamBuffer.removeAll(keepingCapacity: true)
+            total += chunk.count
+            if captured.count < maxBodyBytes {
+                captured.append(chunk.prefix(maxBodyBytes - captured.count))
+            }
+            client.send(content: chunk, completion: .contentProcessed { [weak self] err in
+                guard let self else { return }
+                if err != nil { self.teardown(); return }
+                self.streamUntilEOFResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    totalBytes: total,
+                    capturedBody: captured
+                )
+            })
+            return
+        }
+
+        upstream.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if let data, !data.isEmpty {
+                self.upstreamBuffer.append(data)
+                self.streamUntilEOFResponseBody(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    startedAt: startedAt,
+                    totalBytes: total,
+                    capturedBody: captured
+                )
+                return
+            }
+            if isComplete || error != nil {
+                self.finishTransaction(
+                    flow: flow,
+                    requestHead: requestHead,
+                    resHead: resHead,
+                    capturedBody: captured,
+                    totalBodySize: total,
+                    startedAt: startedAt,
+                    connectionClosedByUpstream: true
+                )
+            }
+        }
+    }
+
+    private func finishTransaction(
+        flow: CapturedFlow,
+        requestHead: HTTPRequestHead,
+        resHead: HTTPResponseHead,
+        capturedBody: Data,
+        totalBodySize: Int,
+        startedAt: Date,
+        connectionClosedByUpstream: Bool
+    ) {
+        completedAnyRequest = true
+        let contentEncoding = resHead.headerValue(for: "content-encoding")
+        let displayBody = CompressionHelper.decompressIfNeeded(capturedBody, contentEncoding: contentEncoding)
+        let cappedDisplay = displayBody.count > maxBodyBytes ? displayBody.subdata(in: 0..<maxBodyBytes) : displayBody
+
+        var completed = flow
+        completed.completedAt = Date()
+        completed.durationMs = max(1, Int(Date().timeIntervalSince(startedAt) * 1000))
+        completed.statusCode = resHead.statusCode
+        completed.statusText = resHead.statusText
+        completed.responseHeaders = resHead.headers
+        completed.responseBody = cappedDisplay.isEmpty ? nil : cappedDisplay
+        completed.responseBodySize = max(totalBodySize, cappedDisplay.count)
+        completed.responseContentType = resHead.headerValue(for: "content-type")
+        recorder.record(completed)
+
+        if !connectionClosedByUpstream && requestHead.shouldKeepAlive && resHead.shouldKeepAlive {
+            readNextRequest()
+        } else {
+            teardown()
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func normalizeTarget(head: HTTPRequestHead) -> (host: String, port: Int, originTarget: String, path: String, query: String?, fullURL: String) {
+        if !isHTTPS, head.target.lowercased().hasPrefix("http://"), let url = URL(string: head.target) {
+            let h = url.host ?? host
+            let p = url.port ?? 80
+            let path = url.path.isEmpty ? "/" : url.path
+            let query = url.query
+            let origin = query.map { "\(path)?\($0)" } ?? path
+            return (h, p, origin, path, query, head.target)
+        }
+
+        let originTarget = head.target.isEmpty ? "/" : head.target
+        let parts = originTarget.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let pathOnly = parts.first.map(String.init) ?? "/"
+        let queryOnly = parts.count > 1 ? String(parts[1]) : nil
+
+        let defaultPort = isHTTPS ? 443 : 80
+        let portSuffix = port == defaultPort ? "" : ":\(port)"
+        let fullURL = "\(scheme)://\(host)\(portSuffix)\(originTarget)"
+        return (host, port, originTarget, pathOnly, queryOnly, fullURL)
+    }
+
+    private func teardown() {
+        guard !closed else { return }
+        closed = true
+        client.cancel()
+        upstream.cancel()
+    }
+}
