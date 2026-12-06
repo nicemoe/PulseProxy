@@ -18,12 +18,12 @@ struct CaptureHomeView: View {
                 List {
                     Section {
                         statusHeader
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 14, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 10, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
 
                         quickFilterStrip
-                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
@@ -37,6 +37,14 @@ struct CaptureHomeView: View {
                     } else {
                         let lastFlowId = viewModel.flows.last?.id
                         Section {
+                            PulseSectionHeader(
+                                title: vpnManager.isRunning ? "实时请求" : "最近抓包",
+                                trailing: "\(viewModel.stats.total)"
+                            )
+                            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 2, trailing: 20))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+
                             ForEach(viewModel.flows) { flow in
                                 NavigationLink(value: flow.id) {
                                     FlowRowView(
@@ -78,17 +86,12 @@ struct CaptureHomeView: View {
                                     .tint(.gray)
                                 }
                             }
-                        } header: {
-                            PulseSectionHeader(
-                                title: vpnManager.isRunning ? "实时请求" : "最近抓包",
-                                trailing: "\(viewModel.stats.total)"
-                            )
-                            .padding(.horizontal, 4)
                         }
                         .listSectionSeparator(.hidden)
                     }
                 }
                 .pulseListStyle()
+                .listSectionSpacing(0)
                 .searchable(text: $viewModel.query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索域名、路径或内容")
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
