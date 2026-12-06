@@ -184,6 +184,26 @@ final class MITMProxyServer: @unchecked Sendable {
     }
 }
 
+// MARK: - Direct (proxy-bypassing) outbound parameters
+
+/// CRITICAL: the proxy runs inside the main app, which is itself subject to the system HTTP/HTTPS
+/// proxy (127.0.0.1:<port>) installed by the PacketTunnel. Network.framework honors system proxies
+/// by default, so without `preferNoProxies` every upstream connection the proxy makes would be
+/// routed straight back into the proxy itself -> infinite loop -> timeouts / no network.
+enum DirectParams {
+    static func tcp() -> NWParameters {
+        let p = NWParameters.tcp
+        p.preferNoProxies = true
+        return p
+    }
+
+    static func tls(_ tls: NWProtocolTLS.Options) -> NWParameters {
+        let p = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        p.preferNoProxies = true
+        return p
+    }
+}
+
 // MARK: - Per-Connection Handler
 
 private final class ProxyConnectionHandler: @unchecked Sendable {
@@ -337,7 +357,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
         let upstream = NWConnection(
             host: NWEndpoint.Host(host),
             port: nwPort,
-            using: .tcp
+            using: DirectParams.tcp()
         )
 
         let bridge = HTTPTransactionBridge(
@@ -399,7 +419,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
         let upstream = NWConnection(
             host: NWEndpoint.Host(host),
             port: nwPort,
-            using: .tcp
+            using: DirectParams.tcp()
         )
 
         upstream.stateUpdateHandler = { [weak self] state in
@@ -519,7 +539,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 )
             }
 
-            let upstreamParams = NWParameters(tls: upstreamTLS, tcp: NWProtocolTCP.Options())
+            let upstreamParams = DirectParams.tls(upstreamTLS)
             let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) ?? .https
             let upstream = NWConnection(
                 host: NWEndpoint.Host(host),
@@ -578,7 +598,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     self.finish(cancelClient: true)
                     return
                 }
-                let loopbackClient = NWConnection(host: .ipv4(.loopback), port: boundPort, using: .tcp)
+                let loopbackClient = NWConnection(host: .ipv4(.loopback), port: boundPort, using: DirectParams.tcp())
                 loopbackClient.stateUpdateHandler = { [weak self] loopState in
                     guard let self else { return }
                     switch loopState {

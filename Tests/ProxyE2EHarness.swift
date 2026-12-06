@@ -47,6 +47,10 @@ struct ProxyE2EHarness {
             exit(1)
         }
         print("OK: MITMProxyServer listening on 127.0.0.1:\(boundPort)")
+        guard boundPort == 19090 else {
+            fputs("FAIL: expected port 19090 (system proxy loop test depends on it), got \(boundPort)\n", stderr)
+            exit(1)
+        }
 
         // Test 1: Plain HTTP request through proxy
         let httpOut = runCurl([

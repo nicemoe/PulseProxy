@@ -49,7 +49,24 @@ jobs:
             -lsqlite3 -lcompression \
             -o /tmp/pulse_e2e_test
 
+          # Reproduce the real device condition: the SYSTEM proxy points at our own proxy.
+          # Without preferNoProxies on upstream connections this creates an infinite loop.
+          networksetup -listallnetworkservices | tail -n +2 | sed 's/^\*//' | while read -r svc; do
+            sudo networksetup -setwebproxy "$svc" 127.0.0.1 19090 || true
+            sudo networksetup -setsecurewebproxy "$svc" 127.0.0.1 19090 || true
+            sudo networksetup -setproxybypassdomains "$svc" 127.0.0.1 localhost || true
+          done
+          scutil --proxy
+
           /tmp/pulse_e2e_test
+
+      - name: Restore system proxy
+        if: always()
+        run: |
+          networksetup -listallnetworkservices | tail -n +2 | sed 's/^\*//' | while read -r svc; do
+            sudo networksetup -setwebproxystate "$svc" off || true
+            sudo networksetup -setsecurewebproxystate "$svc" off || true
+          done
 
       - name: Build for iOS Simulator (compile check)
         run: |

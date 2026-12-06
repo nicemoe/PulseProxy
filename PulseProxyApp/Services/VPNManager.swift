@@ -2,6 +2,7 @@ import CFNetwork
 import Combine
 import Foundation
 import NetworkExtension
+import UIKit
 
 /// Coordinates the Main App's in-process `MITMProxyServer`, `BackgroundKeepAlive`,
 /// and the lightweight `PacketTunnelProvider` (`NEProxySettings` redirector) —
@@ -25,6 +26,9 @@ final class VPNManager: ObservableObject {
     private var recorder: FlowRecorder?
     private var statusObserver: NSObjectProtocol?
     private var diagObserver: NSObjectProtocol?
+    private var terminateObserver: NSObjectProtocol?
+    /// True once our tunnel has actually reached connecting/connected in this run.
+    private var tunnelWasActive = false
 
     var isRunning: Bool {
         status == .connected
@@ -65,8 +69,19 @@ final class VPNManager: ObservableObject {
                 if self.manager == nil {
                     await self.loadOrCreateManager()
                 }
-                if connection.status == .disconnected || connection.status == .invalid {
-                    self.teardownLocalProxy()
+                switch connection.status {
+                case .connecting, .connected, .reasserting:
+                    self.tunnelWasActive = true
+                case .disconnected, .invalid:
+                    // Ignore transient `.disconnected` events emitted while we are starting
+                    // (saveToPreferences / stale tunnel stop), otherwise the freshly started
+                    // proxy gets killed and the tunnel then points the system at a dead port.
+                    if self.tunnelWasActive && !self.isStarting {
+                        self.tunnelWasActive = false
+                        self.teardownLocalProxy()
+                    }
+                default:
+                    break
                 }
             }
         }
@@ -84,6 +99,18 @@ final class VPNManager: ObservableObject {
         }
 
         Task { await loadOrCreateManager() }
+
+        // If the app is killed, the in-app proxy dies; stop the tunnel so the system
+        // is never left pointing at a dead 127.0.0.1 proxy (which looks like "no network").
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.manager?.connection.stopVPNTunnel()
+            }
+        }
     }
 
     deinit {
@@ -92,6 +119,9 @@ final class VPNManager: ObservableObject {
         }
         if let diagObserver {
             NotificationCenter.default.removeObserver(diagObserver)
+        }
+        if let terminateObserver {
+            NotificationCenter.default.removeObserver(terminateObserver)
         }
     }
 
@@ -103,6 +133,12 @@ final class VPNManager: ObservableObject {
                 self.status = existing.connection.status
                 self.connectedDate = existing.connection.connectedDate
                 self.refreshSystemProxySummary()
+                // App relaunched while a tunnel from a previous process is still up, but our
+                // in-app proxy is gone -> every request would hit a dead port. Shut it down.
+                let st = existing.connection.status
+                if (st == .connected || st == .connecting || st == .reasserting) && self.proxyServer == nil && !self.isStarting {
+                    existing.connection.stopVPNTunnel()
+                }
             }
         } catch {
             // Unavailable in Simulator; handled gracefully when user taps Start.
