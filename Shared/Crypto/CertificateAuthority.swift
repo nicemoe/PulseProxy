@@ -23,6 +23,17 @@ public enum CertificateError: LocalizedError {
     }
 }
 
+public enum CATrustStatus: Equatable, Sendable {
+    case notGenerated
+    case installedAndTrusted
+    case notTrusted(reason: String?)
+
+    public var isTrusted: Bool {
+        if case .installedAndTrusted = self { return true }
+        return false
+    }
+}
+
 public struct RootCAInfo: Equatable, Sendable {
     public let commonName: String
     public let sha256Fingerprint: String
@@ -191,6 +202,93 @@ public final class CertificateAuthority: @unchecked Sendable {
         </plist>
         """
         return Data(xml.utf8)
+    }
+
+    /// Evaluates whether the local Root CA is actually installed AND enabled for full TLS
+    /// trust in iOS Settings → General → About → Certificate Trust Settings.
+    public func evaluateSystemTrust() -> CATrustStatus {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard hasRootCA else { return .notGenerated }
+        do {
+            let caDER = try loadOrGenerateMaterialsLocked()
+            guard let caKey = cachedCAKey,
+                  let caSKI = cachedCASubjectKeyID,
+                  let leafPubPKCS1 = cachedLeafPublicKeyPKCS1 else {
+                return .notTrusted(reason: "本地根证书密钥未就绪")
+            }
+
+            let probeHost = "pulse-trust-check.example.com"
+            let now = Date()
+            let probeDER = try signLeafCertificate(
+                host: probeHost,
+                leafPublicKeyPKCS1: leafPubPKCS1,
+                caPrivateKey: caKey,
+                caSubjectKeyID: caSKI,
+                notBefore: now.addingTimeInterval(-3600),
+                notAfter: now.addingTimeInterval(30 * 86_400)
+            )
+
+            guard let probeCert = SecCertificateCreateWithData(nil, probeDER as CFData),
+                  let rootCert = SecCertificateCreateWithData(nil, caDER as CFData) else {
+                return .notTrusted(reason: "证书解析失败")
+            }
+
+            let policy = SecPolicyCreateSSL(true, probeHost as CFString)
+            var trust: SecTrust?
+            let status = SecTrustCreateWithCertificates([probeCert, rootCert] as CFArray, policy, &trust)
+            guard status == errSecSuccess, let trust else {
+                return .notTrusted(reason: "无法创建系统信任评估对象")
+            }
+
+            var cfError: CFError?
+            if SecTrustEvaluateWithError(trust, &cfError) {
+                return .installedAndTrusted
+            } else {
+                let reason = (cfError as Error?)?.localizedDescription
+                return .notTrusted(reason: reason)
+            }
+        } catch {
+            return .notTrusted(reason: error.localizedDescription)
+        }
+    }
+
+    /// Exports CA materials for syncing into `NETunnelProviderProtocol.providerConfiguration`
+    /// as a resilient fallback if App Group containers are unavailable under custom re-signing.
+    public func exportSharedMaterials() -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        var dict: [String: Any] = [:]
+        if let cert = try? Data(contentsOf: caCertURL) { dict["pulse_ca_cert"] = cert }
+        if let key = try? Data(contentsOf: caKeyURL) { dict["pulse_ca_key"] = key }
+        if let leaf = try? Data(contentsOf: leafKeyURL) { dict["pulse_leaf_key"] = leaf }
+        return dict
+    }
+
+    /// Imports CA materials provided by the Main App into the extension's certificate directory.
+    public func importSharedMaterialsIfNeeded(from config: [String: Any]) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let cert = config["pulse_ca_cert"] as? Data,
+              let key = config["pulse_ca_key"] as? Data,
+              let leaf = config["pulse_leaf_key"] as? Data else {
+            return
+        }
+        // Only overwrite if missing or different from the Main App's CA
+        let currentCert = try? Data(contentsOf: caCertURL)
+        if currentCert != cert {
+            try? writeProtected(cert, to: caCertURL)
+            try? writeProtected(key, to: caKeyURL)
+            try? writeProtected(leaf, to: leafKeyURL)
+            cachedCAKey = nil
+            cachedCACertDER = nil
+            cachedCASubjectKeyID = nil
+            cachedLeafPrivateKey = nil
+            cachedLeafPublicKeyPKCS1 = nil
+            identityCache.removeAll()
+            identityOrder.removeAll()
+        }
     }
 
     // MARK: - Dynamic Leaf Certificate Issuance

@@ -1,17 +1,33 @@
 import Foundation
 
 /// Central configuration shared between the main app and the PacketTunnel Network Extension.
-/// Before building on a physical device, update `teamPrefix` / `appGroupIdentifier` and
-/// the bundle identifiers in Xcode Signing & Capabilities to match your Apple Developer Team.
+/// Bundle IDs and App Group ID are derived dynamically from `Bundle.main.bundleIdentifier`
+/// so re-signing with a custom Bundle ID works automatically without editing source files.
 public enum AppConfig {
     public static let appName = "Pulse"
-    public static let appBundleIdentifier = "com.pulseproxy.app"
-    public static let tunnelBundleIdentifier = "com.pulseproxy.app.tunnel"
+    private static let tunnelSuffix = ".tunnel"
+
+    public static var appBundleIdentifier: String {
+        let current = Bundle.main.bundleIdentifier ?? "com.pulseproxy.app"
+        if current.hasSuffix(tunnelSuffix) {
+            return String(current.dropLast(tunnelSuffix.count))
+        }
+        return current
+    }
+
+    public static var tunnelBundleIdentifier: String {
+        "\(appBundleIdentifier)\(tunnelSuffix)"
+    }
 
     /// App Group used to share SQLite history DB, Root CA, and settings between App and Extension.
-    public static let appGroupIdentifier = "group.com.pulseproxy.app"
+    public static var appGroupIdentifier: String {
+        let derived = "group.\(appBundleIdentifier)"
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: derived) != nil {
+            return derived
+        }
+        return "group.com.pulseproxy.app"
+    }
 
-    /// Keychain Access Group suffix (optional; fallback to shared file storage if unavailable in simulator).
     public static let caCommonName = "Pulse Local Root CA"
     public static let caOrganization = "Pulse Network Debugger"
 

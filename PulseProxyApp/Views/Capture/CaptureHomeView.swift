@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct CaptureHomeView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var vpnManager: VPNManager
     @StateObject private var viewModel = CaptureViewModel()
 
@@ -14,8 +15,8 @@ struct CaptureHomeView: View {
             ZStack(alignment: .bottom) {
                 List {
                     Section {
-                        controlCard
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        heroControlCard
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
@@ -94,8 +95,15 @@ struct CaptureHomeView: View {
                 .onChange(of: vpnManager.status) { _, _ in
                     viewModel.reload()
                 }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .active {
+                        viewModel.refreshCATrustStatus()
+                        viewModel.reload()
+                    }
+                }
                 .refreshable {
                     viewModel.reload()
+                    viewModel.refreshCATrustStatus()
                 }
 
                 if let toast = viewModel.toastMessage {
@@ -143,7 +151,9 @@ struct CaptureHomeView: View {
                     viewModel.reload()
                 }
             }
-            .sheet(isPresented: $showCertSetup) {
+            .sheet(isPresented: $showCertSetup, onDismiss: {
+                viewModel.refreshCATrustStatus()
+            }) {
                 NavigationStack {
                     CertificateSetupView()
                         .toolbar {
@@ -163,98 +173,162 @@ struct CaptureHomeView: View {
             }
             .onAppear {
                 viewModel.reload()
+                viewModel.refreshCATrustStatus()
             }
         }
     }
 
-    // MARK: - Minimalist Capture Control Card
+    // MARK: - Hero Minimalist Capture Control Card
 
-    private var controlCard: some View {
-        MinimalistCard {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
-                    HStack(spacing: 10) {
+    private var heroControlCard: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            // Top Status + CA Trust Pill
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 9) {
                         Circle()
                             .fill(vpnManager.isRunning ? Color.green : Color.secondary.opacity(0.35))
-                            .frame(width: 10, height: 10)
+                            .frame(width: 11, height: 11)
                             .overlay {
                                 if vpnManager.isRunning {
                                     Circle()
-                                        .stroke(Color.green.opacity(0.35), lineWidth: 5)
+                                        .stroke(Color.green.opacity(0.35), lineWidth: 6)
                                 }
                             }
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(vpnManager.statusLabel)
-                                .font(.headline)
-                            Text(vpnManager.isRunning
-                                 ? "本地代理 127.0.0.1:\(AppConfig.proxyPort) · HTTPS 解密已就绪"
-                                 : "点击右侧按钮启动本机 HTTP / HTTPS 抓包")
-                                .font(.caption)
+                        Text(vpnManager.statusLabel)
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+
+                    if vpnManager.isRunning, let start = vpnManager.connectedDate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                            Text("本地代理 127.0.0.1:\(AppConfig.proxyPort) · 已运行 \(formatElapsed(elapsed))")
+                                .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
+                    } else {
+                        Text("本机 HTTP / HTTPS 流量抓取、搜索与重放")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-
-                    Spacer()
-
-                    Button {
-                        Task { await vpnManager.toggle() }
-                    } label: {
-                        HStack(spacing: 5) {
-                            if vpnManager.isTransitioning {
-                                ProgressView()
-                                    .tint(.white)
-                                    .controlSize(.mini)
-                            } else {
-                                Image(systemName: vpnManager.isRunning ? "stop.fill" : "play.fill")
-                                    .font(.caption.weight(.bold))
-                            }
-                            Text(vpnManager.isRunning ? "停止" : "开始")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(
-                            vpnManager.isRunning ? Color.red.opacity(0.9) : PulseTheme.accent,
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(vpnManager.isTransitioning)
                 }
 
-                Divider()
+                Spacer(minLength: 8)
 
-                HStack(spacing: 14) {
-                    metricItem(title: "已捕获", value: "\(viewModel.flows.count)")
-                    metricItem(title: "HTTPS", value: "\(viewModel.flows.filter(\.isHTTPS).count)")
-                    metricItem(title: "异常", value: "\(viewModel.flows.filter { ($0.statusCode ?? 0) >= 400 || $0.errorMessage != nil }.count)")
-                    Spacer()
-                    Button {
-                        showCertSetup = true
-                    } label: {
-                        Label("HTTPS 证书", systemImage: "checkmark.shield")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(PulseTheme.accent)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(PulseTheme.accent.opacity(0.10), in: Capsule())
+                // Live HTTPS Trust Status Pill
+                Button {
+                    showCertSetup = true
+                } label: {
+                    let trusted = viewModel.caTrustStatus.isTrusted
+                    HStack(spacing: 4) {
+                        Image(systemName: trusted ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                            .font(.caption.weight(.semibold))
+                        Text(trusted ? "HTTPS 已信任" : "待信任证书")
+                            .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
+                    .foregroundStyle(trusted ? Color.green : Color.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        (trusted ? Color.green : Color.orange).opacity(0.12),
+                        in: Capsule()
+                    )
                 }
+                .buttonStyle(.plain)
             }
+
+            // Prominent Full-Width Primary CTA Button
+            Button {
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+                Task { await vpnManager.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    if vpnManager.isTransitioning {
+                        ProgressView()
+                            .tint(.white)
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: vpnManager.isRunning ? "stop.fill" : "play.fill")
+                            .font(.body.weight(.bold))
+                    }
+                    Text(vpnManager.isRunning ? "停止抓包" : "开始抓包")
+                        .font(.headline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(
+                    vpnManager.isRunning
+                        ? Color(red: 0.86, green: 0.22, blue: 0.24)
+                        : PulseTheme.accent,
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .shadow(
+                    color: (vpnManager.isRunning ? Color.red : PulseTheme.accent).opacity(0.22),
+                    radius: 10,
+                    y: 4
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(vpnManager.isTransitioning)
+
+            // 3-Column Metrics Strip
+            HStack(spacing: 0) {
+                heroMetric(
+                    title: "已捕获",
+                    value: "\(viewModel.flows.count)",
+                    color: .primary
+                )
+                Divider().frame(height: 28)
+                heroMetric(
+                    title: "HTTPS 已解密",
+                    value: "\(viewModel.flows.filter(\.isDecrypted).count)",
+                    color: .green
+                )
+                Divider().frame(height: 28)
+                let errorCount = viewModel.flows.filter { ($0.statusCode ?? 0) >= 400 || $0.errorMessage != nil }.count
+                heroMetric(
+                    title: "异常响应",
+                    value: "\(errorCount)",
+                    color: errorCount > 0 ? .orange : .secondary
+                )
+            }
+            .padding(.top, 2)
         }
+        .padding(20)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    vpnManager.isRunning ? Color.green.opacity(0.28) : Color.primary.opacity(0.06),
+                    lineWidth: 1
+                )
+        )
     }
 
-    private func metricItem(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+    private func heroMetric(title: String, value: String, color: Color) -> some View {
+        VStack(spacing: 4) {
             Text(value)
-                .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                .font(.system(.title3, design: .monospaced).weight(.bold))
+                .foregroundStyle(color)
             Text(title)
-                .font(.caption2)
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func formatElapsed(_ seconds: Int) -> String {
+        let h = seconds / 3600
+        let m = (seconds % 3600) / 60
+        let s = seconds % 60
+        if h > 0 {
+            return String(format: "%02d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
     }
 
     // MARK: - Quick Filter Strip
@@ -313,12 +387,12 @@ struct CaptureHomeView: View {
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(.secondary)
 
-            Text(viewModel.query.hasActiveFilters ? "没有符合筛选条件的请求" : "暂无抓包记录")
+            Text(viewModel.query.hasActiveFilters ? "没有符合筛选条件的请求" : "等待网络请求")
                 .font(.headline)
 
             Text(viewModel.query.hasActiveFilters
                  ? "尝试修改关键词或清除筛选条件"
-                 : "开启上方抓包开关后切换至目标 App，或直接生成示例流量体验界面与重放功能。")
+                 : "点击上方「开始抓包」后切换至 Safari 或目标 App，或直接生成示例流量体验搜索与重放。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -354,7 +428,7 @@ struct CaptureHomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 44)
+        .padding(.vertical, 36)
     }
 }
 

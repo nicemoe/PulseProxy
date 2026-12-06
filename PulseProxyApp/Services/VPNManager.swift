@@ -84,6 +84,13 @@ final class VPNManager: ObservableObject {
             _ = try CertificateAuthority.shared.ensureRootCA()
 
             let tunnelManager = try await ensureConfiguredManager()
+            // Sync latest CA materials & tunnel bundle identifier before starting
+            if let proto = tunnelManager.protocolConfiguration as? NETunnelProviderProtocol {
+                proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
+                proto.serverAddress = "10.8.0.1"
+                proto.providerConfiguration = CertificateAuthority.shared.exportSharedMaterials()
+                tunnelManager.protocolConfiguration = proto
+            }
             tunnelManager.isEnabled = true
             try await tunnelManager.saveToPreferences()
             try await tunnelManager.loadFromPreferences()
@@ -119,8 +126,9 @@ final class VPNManager: ObservableObject {
         let newManager = NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
-        proto.serverAddress = "127.0.0.1"
+        proto.serverAddress = "10.8.0.1"
         proto.disconnectOnSleep = false
+        proto.providerConfiguration = CertificateAuthority.shared.exportSharedMaterials()
 
         newManager.protocolConfiguration = proto
         newManager.localizedDescription = "\(AppConfig.appName) 本地抓包代理"

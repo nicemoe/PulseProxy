@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsHomeView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var viewModel = SettingsViewModel()
     @State private var showClearConfirm = false
     @State private var showNewComposer = false
@@ -34,10 +35,14 @@ struct SettingsHomeView: View {
                         HStack {
                             Label("根证书安装与信任指引", systemImage: "checkmark.shield")
                             Spacer()
-                            if viewModel.caInfo != nil {
-                                Text("已生成")
-                                    .font(.caption)
+                            if viewModel.trustStatus.isTrusted {
+                                Text("已信任")
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(.green)
+                            } else if viewModel.caInfo != nil {
+                                Text("待信任")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.orange)
                             }
                         }
                     }
@@ -135,6 +140,11 @@ struct SettingsHomeView: View {
             .navigationTitle("设置")
             .onAppear {
                 viewModel.refresh()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    viewModel.checkTrustStatus()
+                }
             }
             .sheet(isPresented: $showNewComposer) {
                 ReplayComposerView(initialDraft: ReplayRequestDraft()) { _ in

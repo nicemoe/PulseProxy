@@ -8,6 +8,7 @@ final class CaptureViewModel: ObservableObject {
     @Published var isShowingFilterSheet = false
     @Published var isReplayingFlowId: String?
     @Published var toastMessage: String?
+    @Published var caTrustStatus: CATrustStatus = .notGenerated
 
     private var refreshTask: Task<Void, Never>?
     private var darwinRegistered = false
@@ -15,6 +16,16 @@ final class CaptureViewModel: ObservableObject {
     init() {
         registerDarwinObserver()
         reload()
+        refreshCATrustStatus()
+    }
+
+    func refreshCATrustStatus() {
+        Task.detached(priority: .utility) {
+            let status = CertificateAuthority.shared.evaluateSystemTrust()
+            await MainActor.run { [weak self] in
+                self?.caTrustStatus = status
+            }
+        }
     }
 
     deinit {
