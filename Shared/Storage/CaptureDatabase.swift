@@ -533,7 +533,6 @@ public final class CaptureDatabase: @unchecked Sendable {
             SELECT COUNT(*),
                    COALESCE(SUM(CASE WHEN is_decrypted = 1 THEN 1 ELSE 0 END), 0),
                    COALESCE(SUM(CASE WHEN COALESCE(status_code, 0) >= 400
-                                       OR (error_message IS NOT NULL AND error_message != '')
                                      THEN 1 ELSE 0 END), 0)
             FROM captured_flows WHERE session_id = ?;
             """

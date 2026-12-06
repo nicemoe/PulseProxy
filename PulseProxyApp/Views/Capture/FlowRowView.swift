@@ -13,10 +13,12 @@ struct FlowRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Line 1: Method + Status + Host + Timing
+            // Line 1: Method + Status (only when an HTTP response exists) + Host + Timing
             HStack(spacing: 7) {
                 MethodBadge(method: flow.method)
-                StatusBadge(code: flow.statusCode, errorMessage: flow.errorMessage)
+                if let code = flow.statusCode {
+                    StatusBadge(code: code, errorMessage: nil)
+                }
 
                 Text(flow.host)
                     .font(.system(size: 15.5, weight: .medium))
@@ -75,7 +77,7 @@ struct FlowRowView: View {
                     .foregroundStyle(PulseTheme.inkTertiary)
             }
 
-            // Optional search match preview
+            // Optional search match preview (connection notes are shown inside detail view)
             if let matchContext {
                 HStack(spacing: 6) {
                     Text(matchContext.label)
@@ -87,11 +89,6 @@ struct FlowRowView: View {
                         .lineLimit(1)
                 }
                 .padding(.top, 1)
-            } else if let errorMessage = flow.errorMessage {
-                Text(errorMessage.split(separator: "\n").first.map(String.init) ?? errorMessage)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(flow.isPinningFailure ? Color.orange : Color.red)
-                    .lineLimit(1)
             }
         }
         .padding(.vertical, 2)

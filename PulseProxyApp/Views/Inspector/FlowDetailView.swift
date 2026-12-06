@@ -109,7 +109,11 @@ struct FlowDetailView: View {
             FlowDetailView(flowId: id)
         }
         .onAppear {
-            flow = CaptureDatabase.shared.fetchFlow(id: flowId)
+            let loaded = CaptureDatabase.shared.fetchFlow(id: flowId)
+            flow = loaded
+            if let loaded, loaded.statusCode == nil && loaded.errorMessage != nil {
+                selectedSection = .overview
+            }
         }
     }
 
@@ -119,7 +123,9 @@ struct FlowDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 MethodBadge(method: flow.method)
-                StatusBadge(code: flow.statusCode, errorMessage: flow.errorMessage)
+                if let code = flow.statusCode {
+                    StatusBadge(code: code, errorMessage: nil)
+                }
                 if flow.isHTTPS {
                     TagPill(text: flow.isDecrypted ? "已解密" : "直通")
                 }
