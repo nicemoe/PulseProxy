@@ -48,38 +48,48 @@ final class MITMProxyServer: @unchecked Sendable {
         self.recorder = recorder
     }
 
-    /// Starts the local proxy listener and invokes `completion` once `NWListener` reaches `.ready`,
-    /// automatically falling back to an ephemeral port if `preferredPort` is unavailable.
+    private enum BindMode {
+        case loopbackPreferred(UInt16)
+        case loopbackEphemeral
+        case anyEphemeral
+    }
+
+    /// Starts the local proxy listener and invokes `completion` once `NWListener` reaches `.ready`.
+    /// Handles `.waiting` (e.g. `EADDRINUSE` on 9090), `.failed`, and a hard 2.5s timeout so
+    /// `start()` is mathematically guaranteed to never hang.
     func start(completion: @escaping (Result<UInt16, Error>) -> Void) {
-        let port = NWEndpoint.Port(rawValue: preferredPort) ?? .any
-        startListening(on: port, allowFallback: port != .any, completion: completion)
+        startListening(mode: .loopbackPreferred(preferredPort), completion: completion)
     }
 
     private func startListening(
-        on port: NWEndpoint.Port,
-        allowFallback: Bool,
+        mode: BindMode,
         completion: @escaping (Result<UInt16, Error>) -> Void
     ) {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: port)
 
         let newListener: NWListener
         do {
-            newListener = try NWListener(using: params)
-        } catch {
-            if allowFallback {
-                startListening(on: .any, allowFallback: false, completion: completion)
-            } else {
-                completion(.failure(error))
+            switch mode {
+            case .loopbackPreferred(let portNum):
+                let nwPort = NWEndpoint.Port(rawValue: portNum) ?? .any
+                params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
+                newListener = try NWListener(using: params)
+            case .loopbackEphemeral:
+                params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+                newListener = try NWListener(using: params)
+            case .anyEphemeral:
+                newListener = try NWListener(using: params, on: .any)
             }
+        } catch {
+            retryNextMode(after: mode, error: error, completion: completion)
             return
         }
 
-        var completed = false
-        let finishOnce: (Result<UInt16, Error>) -> Void = { result in
-            guard !completed else { return }
-            completed = true
+        var settled = false
+        let settle: (Result<UInt16, Error>) -> Void = { result in
+            guard !settled else { return }
+            settled = true
             completion(result)
         }
 
@@ -92,19 +102,29 @@ final class MITMProxyServer: @unchecked Sendable {
             case .ready:
                 let bound = newListener.port?.rawValue ?? self.preferredPort
                 self.recorder.setProxyListening(true, port: bound)
-                finishOnce(.success(bound))
+                settle(.success(bound))
             case .waiting(let err):
-                self.recorder.setProxyListening(false, error: "代理等待中: \(err.localizedDescription)")
+                // On iOS, EADDRINUSE enters `.waiting` rather than `.failed`!
+                // Immediately cancel and try the next fallback mode instead of hanging.
+                if !settled {
+                    settled = true
+                    newListener.cancel()
+                    self.retryNextMode(after: mode, error: err, completion: completion)
+                } else {
+                    self.recorder.setProxyListening(false, error: "代理等待中: \(err.localizedDescription)")
+                }
             case .failed(let err):
                 newListener.cancel()
-                if !completed && allowFallback {
-                    self.startListening(on: .any, allowFallback: false, completion: finishOnce)
+                if !settled {
+                    settled = true
+                    self.retryNextMode(after: mode, error: err, completion: completion)
                 } else {
                     self.recorder.setProxyListening(false, error: "代理监听失败: \(err.localizedDescription)")
-                    finishOnce(.failure(err))
                 }
             case .cancelled:
-                self.recorder.setProxyListening(false)
+                if settled {
+                    self.recorder.setProxyListening(false)
+                }
             default:
                 break
             }
@@ -112,6 +132,35 @@ final class MITMProxyServer: @unchecked Sendable {
 
         self.listener = newListener
         newListener.start(queue: listenerQueue)
+
+        // Hard 2.5s watchdog timeout so start() can never hang indefinitely
+        listenerQueue.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, !settled else { return }
+            settled = true
+            newListener.cancel()
+            let timeoutErr = NSError(
+                domain: "MITMProxyServer",
+                code: -2,
+                userInfo: [NSLocalizedDescriptionKey: "本地代理监听启动超时"]
+            )
+            self.retryNextMode(after: mode, error: timeoutErr, completion: completion)
+        }
+    }
+
+    private func retryNextMode(
+        after mode: BindMode,
+        error: Error,
+        completion: @escaping (Result<UInt16, Error>) -> Void
+    ) {
+        switch mode {
+        case .loopbackPreferred:
+            startListening(mode: .loopbackEphemeral, completion: completion)
+        case .loopbackEphemeral:
+            startListening(mode: .anyEphemeral, completion: completion)
+        case .anyEphemeral:
+            recorder.setProxyListening(false, error: "代理启动失败: \(error.localizedDescription)")
+            completion(.failure(error))
+        }
     }
 
     func stop() {
@@ -543,9 +592,12 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     }
                 }
                 loopbackClient.start(queue: self.queue)
-            case .failed:
+            case .waiting(let err):
                 ephemeralListener.cancel()
-                self.finish(cancelClient: true)
+                self.startPassthroughTunnel(host: host, port: port, reason: "TLS 监听等待异常: \(err.localizedDescription)")
+            case .failed(let err):
+                ephemeralListener.cancel()
+                self.startPassthroughTunnel(host: host, port: port, reason: "TLS 监听失败: \(err.localizedDescription)")
             default:
                 break
             }

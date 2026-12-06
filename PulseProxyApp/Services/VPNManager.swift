@@ -11,6 +11,7 @@ final class VPNManager: ObservableObject {
     static let shared = VPNManager()
 
     @Published private(set) var status: NEVPNStatus = .disconnected
+    @Published private(set) var isStarting: Bool = false
     @Published private(set) var connectedDate: Date?
     @Published private(set) var diagnostics: TunnelDiagnostics?
     @Published private(set) var systemProxySummary: String = ""
@@ -30,10 +31,11 @@ final class VPNManager: ObservableObject {
     }
 
     var isTransitioning: Bool {
-        status == .connecting || status == .disconnecting || status == .reasserting
+        isStarting || status == .connecting || status == .disconnecting || status == .reasserting
     }
 
     var statusLabel: String {
+        if isStarting { return "正在启动…" }
         switch status {
         case .connected: return "正在抓包"
         case .connecting: return "正在启动…"
@@ -101,10 +103,6 @@ final class VPNManager: ObservableObject {
                 self.status = existing.connection.status
                 self.connectedDate = existing.connection.connectedDate
                 self.refreshSystemProxySummary()
-                // If VPN was already connected from a previous launch, ensure local proxy is running
-                if existing.connection.status == .connected && self.proxyServer == nil {
-                    _ = try? await self.startLocalProxyIfNeeded()
-                }
             }
         } catch {
             // Unavailable in Simulator; handled gracefully when user taps Start.
@@ -120,12 +118,22 @@ final class VPNManager: ObservableObject {
     }
 
     func start() async {
+        guard !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
+
         lastError = nil
         lastSyncError = nil
         do {
             _ = try CertificateAuthority.shared.ensureRootCA()
 
-            // 1. Start local MITM proxy server IN-PROCESS on 127.0.0.1 (proven working on device!)
+            // Stop any stale VPN tunnel from a previous build before binding our local proxy
+            if let existing = manager, existing.connection.status == .connected, proxyServer == nil {
+                existing.connection.stopVPNTunnel()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+
+            // 1. Start local MITM proxy server IN-PROCESS on 127.0.0.1
             let boundPort = try await startLocalProxyIfNeeded()
             self.activeProxyPort = boundPort
 
