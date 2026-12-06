@@ -185,43 +185,36 @@ struct CaptureHomeView: View {
         }
     }
 
-    // MARK: - Capture Control Header (open & cardless on pure white)
+    // MARK: - Capture Control Header (centered flat power button on pure white)
 
     private var statusHeader: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Top row: Live status + flat capsule switch
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(vpnManager.isRunning ? PulseTheme.live : PulseTheme.inkTertiary)
-                            .frame(width: 7, height: 7)
-                        Text(headline)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(PulseTheme.ink)
-                    }
+        VStack(spacing: 16) {
+            VStack(spacing: 8) {
+                powerToggleButton
 
-                    if vpnManager.isRunning, let start = vpnManager.connectedDate {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                            Text("已运行 \(formatElapsed(elapsed))")
-                                .font(.footnote)
+                if vpnManager.isTransitioning {
+                    Text(vpnManager.statusLabel)
+                        .font(.footnote)
+                        .foregroundStyle(PulseTheme.inkSecondary)
+                } else if vpnManager.isRunning, let start = vpnManager.connectedDate {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(PulseTheme.live)
+                                .frame(width: 6, height: 6)
+                            Text(formatElapsed(elapsed))
+                                .font(.footnote.weight(.medium))
                                 .monospacedDigit()
                                 .foregroundStyle(PulseTheme.inkSecondary)
                         }
-                    } else {
-                        Text("轻点右侧开始捕获 HTTP / HTTPS")
-                            .font(.footnote)
-                            .foregroundStyle(PulseTheme.inkSecondary)
                     }
                 }
-
-                Spacer(minLength: 8)
-
-                powerToggleButton
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
 
-            // Middle row: Evenly distributed 3-column metrics
+            // Centered 3-column metrics
             HStack(spacing: 0) {
                 statColumn(
                     value: viewModel.stats.total,
@@ -239,7 +232,6 @@ struct CaptureHomeView: View {
                     color: viewModel.stats.errors > 0 ? Color.orange : PulseTheme.ink
                 )
             }
-            .padding(.top, 2)
 
             // Quiet utility strip: Certificate status + probe / port
             HStack(spacing: 12) {
@@ -300,12 +292,7 @@ struct CaptureHomeView: View {
         }
     }
 
-    private var headline: String {
-        if vpnManager.isTransitioning { return vpnManager.statusLabel }
-        return vpnManager.isRunning ? "正在抓包" : "准备就绪"
-    }
-
-    /// Flat capsule power toggle: Sky Blue when idle, Emerald when running.
+    /// Centered flat circular power button: Sky Blue when idle, Emerald when running.
     private var powerToggleButton: some View {
         let running = vpnManager.isRunning
 
@@ -313,25 +300,20 @@ struct CaptureHomeView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             Task { await vpnManager.toggle() }
         } label: {
-            HStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .fill(running ? PulseTheme.live : PulseTheme.accent)
+                    .frame(width: 60, height: 60)
+
                 if vpnManager.isTransitioning {
                     ProgressView()
                         .tint(Color.white)
-                        .controlSize(.mini)
                 } else {
                     Image(systemName: "power")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(Color.white)
                 }
-                Text(running ? "停止" : "开始")
-                    .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 16)
-            .frame(height: 36)
-            .background(
-                running ? PulseTheme.live : PulseTheme.accent,
-                in: Capsule()
-            )
             .animation(.easeInOut(duration: 0.18), value: running)
         }
         .buttonStyle(.plain)
