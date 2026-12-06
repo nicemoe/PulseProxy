@@ -19,6 +19,9 @@ final class VPNManager: ObservableObject {
     @Published private(set) var activeProxyPort: UInt16 = AppConfig.proxyPort
     @Published private(set) var activeSessionId: String?
     @Published private(set) var lastSyncError: String?
+    /// Extension was stripped by the signer: proxy runs in-app and the user points
+    /// Wi-Fi's manual HTTP proxy at 127.0.0.1:<port> instead of using the VPN.
+    @Published private(set) var manualProxyMode = false
     @Published var lastError: String?
 
     private var manager: NETunnelProviderManager?
@@ -31,7 +34,7 @@ final class VPNManager: ObservableObject {
     private var tunnelWasActive = false
 
     var isRunning: Bool {
-        status == .connected
+        status == .connected || manualProxyMode
     }
 
     var isTransitioning: Bool {
@@ -40,6 +43,7 @@ final class VPNManager: ObservableObject {
 
     var statusLabel: String {
         if isStarting { return "正在启动…" }
+        if manualProxyMode { return "正在抓包" }
         switch status {
         case .connected: return "正在抓包"
         case .connecting: return "正在启动…"
@@ -163,6 +167,18 @@ final class VPNManager: ObservableObject {
         do {
             _ = try CertificateAuthority.shared.ensureRootCA()
 
+            #if !targetEnvironment(simulator)
+            if !AppConfig.hasPacketTunnelExtension {
+                // Signed without the PacketTunnel extension: run the proxy in-app only.
+                let boundPort = try await startLocalProxyIfNeeded()
+                self.activeProxyPort = boundPort
+                BackgroundKeepAlive.shared.start()
+                self.manualProxyMode = true
+                self.connectedDate = Date()
+                return
+            }
+            #endif
+
             // Stop any stale VPN tunnel from a previous build before binding our local proxy
             if let existing = manager, existing.connection.status == .connected, proxyServer == nil {
                 existing.connection.stopVPNTunnel()
@@ -205,6 +221,11 @@ final class VPNManager: ObservableObject {
     func stop() {
         lastError = nil
         lastSyncError = nil
+        if manualProxyMode {
+            teardownLocalProxy()
+            connectedDate = nil
+            return
+        }
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .disconnected
         teardownLocalProxy()
@@ -247,6 +268,7 @@ final class VPNManager: ObservableObject {
     }
 
     private func teardownLocalProxy() {
+        manualProxyMode = false
         proxyServer?.stop()
         proxyServer = nil
         recorder = nil

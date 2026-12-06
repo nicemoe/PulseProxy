@@ -109,9 +109,7 @@ public final class CaptureDatabase: @unchecked Sendable {
     @discardableResult
     public func createSession(title: String? = nil, id: String = UUID().uuidString) -> CaptureSession {
         let now = Date()
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MM-dd HH:mm"
-        let resolvedTitle = title ?? "抓包会话 \(formatter.string(from: now))"
+        let resolvedTitle = title ?? Self.sessionTitle(for: now)
         let session = CaptureSession(id: id, title: resolvedTitle, startedAt: now)
 
         queue.sync {
@@ -128,6 +126,14 @@ public final class CaptureDatabase: @unchecked Sendable {
             sqlite3_step(stmt)
         }
         return session
+    }
+
+    /// Session name is just the start date + time, e.g. "2026-12-06 19:13:05".
+    static func sessionTitle(for date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f.string(from: date)
     }
 
     public func ensureSessionExists(id: String, title: String? = nil) -> CaptureSession {
@@ -248,7 +254,12 @@ public final class CaptureDatabase: @unchecked Sendable {
 
     private func readSession(stmt: OpaquePointer?, includeHosts: Bool) -> CaptureSession {
         let id = columnText(stmt, 0)
-        let title = columnText(stmt, 1)
+        var title = columnText(stmt, 1)
+        // Legacy sessions were named "抓包会话 MM-dd HH:mm"; show only the date/time part.
+        for prefix in ["抓包会话 ", "默认抓包会话"] where title.hasPrefix(prefix) {
+            let rest = title.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            title = rest.isEmpty ? title : rest
+        }
         let startedAt = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2))
         let endedAt: Date? = sqlite3_column_type(stmt, 3) == SQLITE_NULL
             ? nil
@@ -278,7 +289,7 @@ public final class CaptureDatabase: @unchecked Sendable {
             var ensureStmt: OpaquePointer?
             if sqlite3_prepare_v2(db, ensureSQL, -1, &ensureStmt, nil) == SQLITE_OK {
                 bindText(ensureStmt, 1, flow.sessionId)
-                bindText(ensureStmt, 2, "默认抓包会话")
+                bindText(ensureStmt, 2, Self.sessionTitle(for: flow.createdAt))
                 sqlite3_bind_double(ensureStmt, 3, flow.createdAt.timeIntervalSince1970)
                 sqlite3_step(ensureStmt)
                 sqlite3_finalize(ensureStmt)

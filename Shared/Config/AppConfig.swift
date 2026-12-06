@@ -16,7 +16,30 @@ public enum AppConfig {
     }
 
     public static var tunnelBundleIdentifier: String {
-        "\(appBundleIdentifier)\(tunnelSuffix)"
+        embeddedPacketTunnelBundleIdentifier ?? "\(appBundleIdentifier)\(tunnelSuffix)"
+    }
+
+    /// Re-signing tools often rename the extension's bundle ID (e.g. `<app>.PacketTunnelExtension`).
+    /// Read the real ID from the embedded `.appex` so `providerBundleIdentifier` always matches.
+    public static var embeddedPacketTunnelBundleIdentifier: String? {
+        guard let plugins = Bundle.main.builtInPlugInsURL,
+              let items = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        for url in items where url.pathExtension == "appex" {
+            guard let bundle = Bundle(url: url),
+                  let ext = bundle.infoDictionary?["NSExtension"] as? [String: Any],
+                  (ext["NSExtensionPointIdentifier"] as? String) == "com.apple.networkextension.packet-tunnel" else {
+                continue
+            }
+            return bundle.bundleIdentifier
+        }
+        return nil
+    }
+
+    /// False when the signer stripped the PacketTunnel extension -> fall back to manual Wi-Fi proxy mode.
+    public static var hasPacketTunnelExtension: Bool {
+        embeddedPacketTunnelBundleIdentifier != nil
     }
 
     /// App Group used to share SQLite history DB, Root CA, and settings between App and Extension.
