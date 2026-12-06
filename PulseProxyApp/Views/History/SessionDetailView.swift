@@ -14,67 +14,75 @@ struct SessionDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                PulseGroup(cornerRadius: 14) {
-                    HStack(spacing: 0) {
-                        summaryItem("\(session.requestCount)", "请求")
-                        summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
-                        summaryItem(session.startedAt.formatted(date: .omitted, time: .shortened), "开始")
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                }
-                .listRowInsets(EdgeInsets(top: 6, leading: PulseTheme.inset, bottom: 14, trailing: PulseTheme.inset))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            }
+        VStack(spacing: 0) {
+            searchBar
+                .padding(.horizontal, PulseTheme.inset)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
 
-            if flows.isEmpty {
-                VStack(spacing: 8) {
-                    Text("没有匹配的请求")
-                        .font(.headline)
-                        .foregroundStyle(PulseTheme.ink)
-                    Text("修改关键词或清除筛选条件")
-                        .font(.subheadline)
-                        .foregroundStyle(PulseTheme.inkSecondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 56)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            } else {
+            List {
                 Section {
-                    ForEach(Array(flows.enumerated()), id: \.element.id) { idx, flow in
-                        NavigationLink(value: flow.id) {
-                            FlowRowView(flow: flow)
+                    PulseGroup(cornerRadius: 14) {
+                        HStack(spacing: 0) {
+                            summaryItem("\(session.requestCount)", "请求")
+                            summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
+                            summaryItem(session.startedAt.formatted(date: .omitted, time: .shortened), "开始")
                         }
-                        .pulseGroupedRow(
-                            isFirst: idx == 0,
-                            isLast: idx == flows.count - 1
-                        )
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                CaptureDatabase.shared.deleteFlow(id: flow.id)
-                                loadFlows()
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
                     }
-                } header: {
-                    PulseSectionHeader(title: "请求列表", trailing: "\(flows.count)")
-                        .padding(.horizontal, 4)
+                    .listRowInsets(EdgeInsets(top: 4, leading: PulseTheme.inset, bottom: 14, trailing: PulseTheme.inset))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 }
                 .listSectionSeparator(.hidden)
+
+                if flows.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("没有匹配的请求")
+                            .font(.headline)
+                            .foregroundStyle(PulseTheme.ink)
+                        Text("修改关键词或清除筛选条件")
+                            .font(.subheadline)
+                            .foregroundStyle(PulseTheme.inkSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 56)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        ForEach(Array(flows.enumerated()), id: \.element.id) { idx, flow in
+                            NavigationLink(value: flow.id) {
+                                FlowRowView(flow: flow)
+                            }
+                            .pulseGroupedRow(
+                                isFirst: idx == 0,
+                                isLast: idx == flows.count - 1
+                            )
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    CaptureDatabase.shared.deleteFlow(id: flow.id)
+                                    loadFlows()
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        }
+                    } header: {
+                        PulseSectionHeader(title: "请求列表", trailing: "\(flows.count)")
+                            .padding(.horizontal, 4)
+                    }
+                    .listSectionSeparator(.hidden)
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .background(PulseTheme.background)
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query.text, prompt: "在本会话中搜索")
         .onChange(of: query) { _, _ in
             loadFlows()
         }
@@ -103,6 +111,34 @@ struct SessionDetailView: View {
             loadFlows()
             prepareHARExport()
         }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote)
+                .foregroundStyle(PulseTheme.inkSecondary)
+
+            TextField("在本会话中搜索", text: $query.text)
+                .font(.subheadline)
+                .foregroundStyle(PulseTheme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+
+            if !query.text.isEmpty {
+                Button {
+                    query.text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(PulseTheme.inkTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .pulseInput()
     }
 
     private func summaryItem(_ value: String, _ label: String) -> some View {
