@@ -77,12 +77,32 @@ struct ProxyE2EHarness {
         }
         print("OK: HTTPS MITM proxy decrypted and returned Example Domain")
 
+        // Test 3: socket leak regression. Each HTTPS MITM request used to leak several sockets,
+        // which on iOS (soft limit ~256 fds) quickly led to EMFILE "Too many open files".
+        func openFDCount() -> Int {
+            (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+        }
+        Thread.sleep(forTimeInterval: 1.0)
+        let fdBefore = openFDCount()
+        for _ in 0..<40 {
+            _ = runCurl(["-fsS", "--max-time", "15", "--cacert", caPEMPath,
+                         "-x", "http://127.0.0.1:\(boundPort)", "https://example.com/"])
+        }
+        Thread.sleep(forTimeInterval: 2.0)
+        let fdAfter = openFDCount()
+        print("FD count before=\(fdBefore) after 40 HTTPS requests=\(fdAfter)")
+        guard fdAfter - fdBefore < 20 else {
+            fputs("FAIL: socket leak detected (\(fdAfter - fdBefore) fds not released after 40 requests)\n", stderr)
+            exit(1)
+        }
+        print("OK: no socket leak")
+
         // Give SQLite recorder a brief moment to flush
         Thread.sleep(forTimeInterval: 0.4)
 
-        let flows = db.searchFlows(FlowSearchQuery(sessionId: session.id, limit: 20))
+        let flows = db.searchFlows(FlowSearchQuery(sessionId: session.id, limit: 500))
         print("Recorded flows count: \(flows.count)")
-        for f in flows {
+        for f in flows.prefix(8) {
             print("  - \(f.method) \(f.url) status=\(f.statusCode ?? -1) https=\(f.isHTTPS) decrypted=\(f.isDecrypted) bodyBytes=\(f.responseBodySize) err=\(f.errorMessage ?? "none")")
         }
 

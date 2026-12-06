@@ -396,7 +396,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
         let (host, port) = HTTPParser.parseAuthority(head.target, defaultPort: 443)
         let settings = recorder.activeSettings()
 
-        if settings.shouldBypassMITM(host: host) {
+        if settings.shouldBypassMITM(host: host) || recorder.isAutoBypassed(host: host) {
             startPassthroughTunnel(host: host, port: port, reason: nil)
             return
         }
@@ -651,35 +651,68 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
 
 // MARK: - Bidirectional Raw TCP Pipe
 
-private enum TCPPipe {
-    static func connect(_ a: NWConnection, _ b: NWConnection) {
-        forward(from: a, to: b)
-        forward(from: b, to: a)
+/// Pipes bytes both ways and — critically — CANCELS both connections once both directions
+/// have finished (or either errors). The previous version only half-closed on EOF and never
+/// cancelled, leaking ~2-5 sockets per HTTPS connection until the process hit EMFILE
+/// ("Too many open files", POSIX 24), after which every new connection failed.
+private final class TCPPipe: @unchecked Sendable {
+    private let a: NWConnection
+    private let b: NWConnection
+    private let lock = NSLock()
+    private var doneDirections = 0
+    private var closed = false
+
+    private init(_ a: NWConnection, _ b: NWConnection) {
+        self.a = a
+        self.b = b
     }
 
-    private static func forward(from source: NWConnection, to destination: NWConnection) {
-        source.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { data, _, isComplete, error in
+    static func connect(_ a: NWConnection, _ b: NWConnection) {
+        let pipe = TCPPipe(a, b)
+        // The pipe is retained by its own pending receive/send closures until closeBoth().
+        pipe.forward(from: a, to: b)
+        pipe.forward(from: b, to: a)
+    }
+
+    private func directionFinished() {
+        lock.lock()
+        doneDirections += 1
+        let both = doneDirections >= 2
+        lock.unlock()
+        if both { closeBoth() }
+    }
+
+    private func closeBoth() {
+        lock.lock()
+        if closed { lock.unlock(); return }
+        closed = true
+        lock.unlock()
+        a.cancel()
+        b.cancel()
+    }
+
+    private func forward(from source: NWConnection, to destination: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
             if let data, !data.isEmpty {
                 destination.send(content: data, completion: .contentProcessed { sendError in
                     if sendError != nil {
-                        source.cancel()
-                        destination.cancel()
+                        self.closeBoth()
                         return
                     }
                     if isComplete {
-                        // Signal graceful write-side EOF without abruptly dropping in-flight reverse data
                         destination.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+                        self.directionFinished()
                     } else {
-                        forward(from: source, to: destination)
+                        self.forward(from: source, to: destination)
                     }
                 })
             } else if isComplete {
                 destination.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+                self.directionFinished()
             } else if error != nil {
-                destination.cancel()
-                source.cancel()
+                self.closeBoth()
             } else {
-                forward(from: source, to: destination)
+                self.forward(from: source, to: destination)
             }
         }
     }
@@ -748,6 +781,8 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
                 self.beginIfReady()
             case .failed(let err):
                 if !self.completedAnyRequest {
+                    // Client rejected our MITM certificate (SSL pinning / untrusted CA).
+                    if self.isDecrypted { self.recorder.noteClientTLSFailure(host: self.host) }
                     self.onHandshakeFailure?(err.localizedDescription)
                 }
                 self.teardown()
@@ -968,7 +1003,7 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
                 var failedFlow = flow
                 failedFlow.completedAt = Date()
                 failedFlow.durationMs = max(1, Int(Date().timeIntervalSince(startedAt) * 1000))
-                failedFlow.errorMessage = error?.localizedDescription ?? "上游提前关闭连接"
+                failedFlow.errorMessage = error?.localizedDescription ?? "服务器未返回响应就关闭了连接（常见于被广告拦截 / DNS 屏蔽的域名）"
                 self.recorder.record(failedFlow)
                 self.teardown()
                 return

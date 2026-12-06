@@ -25,6 +25,27 @@ final class FlowRecorder: @unchecked Sendable {
     private var decryptedHTTPSCount = 0
     private var lastError: String?
 
+    /// Hosts whose clients rejected our MITM certificate (SSL pinning). After 2 failures we stop
+    /// decrypting them for this session and tunnel them straight through, so those apps keep working.
+    private var clientTLSFailures: [String: Int] = [:]
+    private var autoBypassHosts: Set<String> = []
+
+    func noteClientTLSFailure(host: String) {
+        let key = host.lowercased()
+        lock.lock()
+        clientTLSFailures[key, default: 0] += 1
+        if clientTLSFailures[key, default: 0] >= 2 {
+            autoBypassHosts.insert(key)
+        }
+        lock.unlock()
+    }
+
+    func isAutoBypassed(host: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return autoBypassHosts.contains(host.lowercased())
+    }
+
     init(sessionId: String, initialSettings: ProxySettings = ProxySettings.load(), database: CaptureDatabase = .shared) {
         self.sessionId = sessionId
         self.currentSettings = initialSettings
