@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Minimalist syntax-aware payload viewer supporting Pretty JSON, Raw Text, Hex Dump,
-/// Image preview, and in-body keyword search.
+/// Smooth, async-rendered payload viewer supporting Pretty JSON, Raw Text, Hex Dump,
+/// Image preview, and in-body keyword search without blocking the main thread or
+/// fighting the outer ScrollView.
 struct BodyViewerView: View {
     let title: String
     let data: Data?
@@ -17,21 +18,32 @@ struct BodyViewerView: View {
         var id: String { rawValue }
     }
 
+    private static let previewCharLimit = 24_000
+    private static let syntaxHighlightLimit = 32_768
+    private static let chunkLineCount = 60
+
+    private static let keyRegex = try? NSRegularExpression(pattern: "\"([^\"\\\\]|\\\\.)*\"(?=\\s*:)")
+    private static let strRegex = try? NSRegularExpression(pattern: "(?<=:\\s)\"([^\"\\\\]|\\\\.)*\"")
+    private static let numRegex = try? NSRegularExpression(pattern: "(?<=:\\s)(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?|true|false|null)\\b")
+
     @State private var mode: Mode = .pretty
     @State private var searchText = ""
+    @State private var showFullText = false
 
-    private var rawText: String? {
-        guard let data, !data.isEmpty else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    private var prettyJSONText: String? {
-        guard let data, !data.isEmpty else { return nil }
-        return JSONFormatter.prettyPrint(data)
-    }
+    @State private var fullPlainText: String = ""
+    @State private var renderedChunks: [AttributedString] = []
+    @State private var isTruncated = false
+    @State private var matchCount = 0
+    @State private var isRendering = false
+    @State private var decodedImage: UIImage?
 
     private var isImage: Bool {
         contentType?.lowercased().hasPrefix("image/") == true
+    }
+
+    private var renderKey: String {
+        let len = data?.count ?? 0
+        return "\(len)|\(mode.rawValue)|\(searchText)|\(showFullText)"
     }
 
     var body: some View {
@@ -45,14 +57,16 @@ struct BodyViewerView: View {
                 )
                 if let data, !data.isEmpty, !isImage {
                     PulseLinkButton(title: "复制") {
-                        UIPasteboard.general.string = displayedText
+                        let copyText = fullPlainText.isEmpty ? (String(data: data, encoding: .utf8) ?? JSONFormatter.hexDump(data)) : fullPlainText
+                        UIPasteboard.general.string = copyText
                         onCopy?("已复制内容")
                     }
                 }
             }
+            .padding(.horizontal, 4)
 
             if let data, !data.isEmpty {
-                if isImage, let uiImage = UIImage(data: data) {
+                if isImage, let uiImage = decodedImage {
                     VStack(spacing: 8) {
                         Image(uiImage: uiImage)
                             .resizable()
@@ -62,14 +76,17 @@ struct BodyViewerView: View {
                         Text("\(Int(uiImage.size.width)) × \(Int(uiImage.size.height)) px")
                             .font(.caption)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PulseTheme.inkSecondary)
                     }
                     .frame(maxWidth: .infinity)
                     .pulseBlock(padding: 14)
                 } else {
                     HStack(spacing: 6) {
                         ForEach(Mode.allCases) { m in
-                            PulseChip(title: m.rawValue, active: mode == m) { mode = m }
+                            PulseChip(title: m.rawValue, active: mode == m) {
+                                mode = m
+                                showFullText = false
+                            }
                         }
                         Spacer(minLength: 0)
                     }
@@ -77,102 +94,194 @@ struct BodyViewerView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PulseTheme.inkSecondary)
                         TextField("在内容中搜索", text: $searchText)
-                            .font(.system(size: 14, design: .monospaced))
+                            .font(.system(size: 13.5, design: .monospaced))
+                            .foregroundStyle(PulseTheme.ink)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         if !searchText.isEmpty {
                             Text("\(matchCount) 处")
                                 .font(.footnote)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(PulseTheme.inkSecondary)
                             Button {
                                 searchText = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.footnote)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(PulseTheme.inkTertiary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     .pulseInput()
 
-                    ScrollView([.horizontal, .vertical]) {
-                        Text(highlightedAttributedText)
-                            .font(.system(size: 12, design: .monospaced))
+                    VStack(alignment: .leading, spacing: 0) {
+                        if isRendering && renderedChunks.isEmpty {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("正在解析内容…")
+                                    .font(.footnote)
+                                    .foregroundStyle(PulseTheme.inkSecondary)
+                            }
+                            .padding(.vertical, 8)
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(renderedChunks.enumerated()), id: \.offset) { _, chunk in
+                                    Text(chunk)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundStyle(PulseTheme.ink)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        if isTruncated {
+                            PulseDivider()
+                                .padding(.vertical, 10)
+                            HStack {
+                                Text("为保证流畅仅预览前 \(Self.previewCharLimit / 1000)K 字符")
+                                    .font(.caption)
+                                    .foregroundStyle(PulseTheme.inkSecondary)
+                                Spacer(minLength: 8)
+                                PulseLinkButton(title: "展开全部") {
+                                    showFullText = true
+                                }
+                            }
+                        }
                     }
-                    .frame(maxHeight: 420)
                     .pulseBlock()
                 }
             } else {
                 Text("无内容")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PulseTheme.inkTertiary)
                     .padding(.vertical, 11)
             }
         }
-    }
-
-    private var displayedText: String {
-        guard let data, !data.isEmpty else { return "" }
-        switch mode {
-        case .pretty:
-            return prettyJSONText ?? rawText ?? JSONFormatter.hexDump(data)
-        case .raw:
-            return rawText ?? JSONFormatter.hexDump(data)
-        case .hex:
-            return JSONFormatter.hexDump(data)
+        .task(id: renderKey) {
+            await prepareContent()
         }
     }
 
-    private var matchCount: Int {
-        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return 0 }
-        let text = displayedText
-        var count = 0
-        var range = text.startIndex..<text.endIndex
-        while let found = text.range(of: needle, options: .caseInsensitive, range: range) {
-            count += 1
-            range = found.upperBound..<text.endIndex
-        }
-        return count
-    }
-
-    private var highlightedAttributedText: AttributedString {
-        let text = displayedText
-        var attr = AttributedString(text)
-
-        // Subtle JSON syntax tinting when in Pretty JSON mode (kept fast for <= 64 KB)
-        if mode == .pretty, prettyJSONText != nil, text.count <= 65_536 {
-            applyJSONSyntaxColors(to: &attr, source: text)
+    private func prepareContent() async {
+        guard let data, !data.isEmpty else {
+            fullPlainText = ""
+            renderedChunks = []
+            isTruncated = false
+            matchCount = 0
+            decodedImage = nil
+            return
         }
 
-        // Highlight search keyword matches
-        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !needle.isEmpty {
-            var searchStart = text.startIndex
-            while let found = text.range(of: needle, options: .caseInsensitive, range: searchStart..<text.endIndex) {
-                if let attrRange = Range(found, in: attr) {
-                    attr[attrRange].backgroundColor = Color.yellow.opacity(0.45)
-                    attr[attrRange].foregroundColor = .primary
-                }
-                searchStart = found.upperBound
+        if isImage {
+            let img = await Task.detached(priority: .userInitiated) {
+                UIImage(data: data)
+            }.value
+            decodedImage = img
+            return
+        }
+
+        isRendering = true
+        let currentMode = mode
+        let currentNeedle = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let expandAll = showFullText
+
+        let result = await Task.detached(priority: .userInitiated) { () -> (String, [AttributedString], Bool, Int) in
+            let prettyJSON: String? = (currentMode == .pretty) ? JSONFormatter.prettyPrint(data) : nil
+            let fullText: String
+            switch currentMode {
+            case .pretty:
+                fullText = prettyJSON ?? String(data: data, encoding: .utf8) ?? JSONFormatter.hexDump(data)
+            case .raw:
+                fullText = String(data: data, encoding: .utf8) ?? JSONFormatter.hexDump(data)
+            case .hex:
+                fullText = JSONFormatter.hexDump(data)
             }
-        }
 
-        return attr
+            let count: Int
+            if currentNeedle.isEmpty {
+                count = 0
+            } else {
+                var c = 0
+                var range = fullText.startIndex..<fullText.endIndex
+                while let found = fullText.range(of: currentNeedle, options: .caseInsensitive, range: range) {
+                    c += 1
+                    range = found.upperBound..<fullText.endIndex
+                }
+                count = c
+            }
+
+            let truncated = !expandAll && fullText.count > Self.previewCharLimit
+            let visibleText: String
+            if truncated {
+                let endIdx = fullText.index(fullText.startIndex, offsetBy: Self.previewCharLimit)
+                visibleText = String(fullText[..<endIdx])
+            } else {
+                visibleText = fullText
+            }
+
+            let applySyntax = (currentMode == .pretty && prettyJSON != nil && visibleText.count <= Self.syntaxHighlightLimit)
+            let chunks = Self.buildAttributedChunks(
+                from: visibleText,
+                applyJSONSyntax: applySyntax,
+                needle: currentNeedle
+            )
+            return (fullText, chunks, truncated, count)
+        }.value
+
+        guard !Task.isCancelled else { return }
+        fullPlainText = result.0
+        renderedChunks = result.1
+        isTruncated = result.2
+        matchCount = result.3
+        isRendering = false
     }
 
-    private func applyJSONSyntaxColors(to attr: inout AttributedString, source: String) {
+    private static func buildAttributedChunks(
+        from source: String,
+        applyJSONSyntax: Bool,
+        needle: String
+    ) -> [AttributedString] {
+        let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+        var result: [AttributedString] = []
+        result.reserveCapacity((lines.count / chunkLineCount) + 1)
+
+        var idx = 0
+        while idx < lines.count {
+            let end = min(idx + chunkLineCount, lines.count)
+            let sliceText = lines[idx..<end].joined(separator: "\n")
+            var attr = AttributedString(sliceText)
+
+            if applyJSONSyntax {
+                applyJSONSyntaxColors(to: &attr, source: sliceText)
+            }
+
+            if !needle.isEmpty {
+                var searchStart = sliceText.startIndex
+                while let found = sliceText.range(of: needle, options: .caseInsensitive, range: searchStart..<sliceText.endIndex) {
+                    if let attrRange = Range(found, in: attr) {
+                        attr[attrRange].backgroundColor = Color.yellow.opacity(0.45)
+                        attr[attrRange].foregroundColor = PulseTheme.ink
+                    }
+                    searchStart = found.upperBound
+                }
+            }
+
+            result.append(attr)
+            idx = end
+        }
+        return result
+    }
+
+    private static func applyJSONSyntaxColors(to attr: inout AttributedString, source: String) {
         let nsText = source as NSString
         let fullRange = NSRange(location: 0, length: nsText.length)
 
-        // JSON Keys: `"key" :`
-        if let keyRegex = try? NSRegularExpression(pattern: "\"([^\"\\\\]|\\\\.)*\"(?=\\s*:)") {
+        if let keyRegex {
             for match in keyRegex.matches(in: source, range: fullRange) {
                 if let strRange = Range(match.range, in: source),
                    let attrRange = Range(strRange, in: attr) {
@@ -181,8 +290,7 @@ struct BodyViewerView: View {
             }
         }
 
-        // JSON String values: `: "value"`
-        if let strRegex = try? NSRegularExpression(pattern: "(?<=:\\s)\"([^\"\\\\]|\\\\.)*\"") {
+        if let strRegex {
             for match in strRegex.matches(in: source, range: fullRange) {
                 if let strRange = Range(match.range, in: source),
                    let attrRange = Range(strRange, in: attr) {
@@ -191,8 +299,7 @@ struct BodyViewerView: View {
             }
         }
 
-        // JSON Numbers & Booleans
-        if let numRegex = try? NSRegularExpression(pattern: "(?<=:\\s)(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?|true|false|null)\\b") {
+        if let numRegex {
             for match in numRegex.matches(in: source, range: fullRange) {
                 if let strRange = Range(match.range, in: source),
                    let attrRange = Range(strRange, in: attr) {

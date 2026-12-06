@@ -5,8 +5,10 @@ struct FlowDetailView: View {
     let flowId: String
 
     @State private var flow: CapturedFlow?
+    @State private var isLoadingFlow = true
     @State private var selectedSection: DetailSection = .response
     @State private var selectedRawPart: RawPart = .request
+    @State private var expandRawBody = false
     @State private var showReplayComposer = false
     @State private var isQuickReplaying = false
     @State private var toastMessage: String?
@@ -32,7 +34,7 @@ struct FlowDetailView: View {
         ZStack(alignment: .bottom) {
             if let flow {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
+                    LazyVStack(alignment: .leading, spacing: 24) {
                         header(flow)
 
                         HStack(spacing: 6) {
@@ -59,12 +61,20 @@ struct FlowDetailView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 40)
                 }
+                .scrollDismissesKeyboard(.interactively)
+                .background(PulseTheme.background)
+            } else if isLoadingFlow {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .scrollDismissesKeyboard(.interactively)
                 .background(PulseTheme.background)
             } else {
                 Text("未找到该请求")
                     .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PulseTheme.inkSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .scrollDismissesKeyboard(.interactively)
+                .background(PulseTheme.background)
             }
 
             if let toastMessage {
@@ -108,9 +118,14 @@ struct FlowDetailView: View {
         .navigationDestination(item: $pushedReplayFlowId) { id in
             FlowDetailView(flowId: id)
         }
-        .onAppear {
-            let loaded = CaptureDatabase.shared.fetchFlow(id: flowId)
+        .task(id: flowId) {
+            isLoadingFlow = true
+            let id = flowId
+            let loaded = await Task.detached(priority: .userInitiated) {
+                CaptureDatabase.shared.fetchFlow(id: id)
+            }.value
             flow = loaded
+            isLoadingFlow = false
             if let loaded, loaded.statusCode == nil && loaded.errorMessage != nil {
                 selectedSection = .overview
             }
@@ -230,7 +245,7 @@ struct FlowDetailView: View {
     }
 
     private func requestSection(_ flow: CapturedFlow) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: 24) {
             QueryParamsTableView(items: flow.queryItems)
             HeadersTableView(title: "请求头", headers: flow.requestHeaders) { msg in
                 showToast(msg)
@@ -242,7 +257,7 @@ struct FlowDetailView: View {
     }
 
     private func responseSection(_ flow: CapturedFlow) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: 24) {
             HeadersTableView(title: "响应头", headers: flow.responseHeaders) { msg in
                 showToast(msg)
             }
@@ -253,13 +268,14 @@ struct FlowDetailView: View {
     }
 
     private func rawSection(_ flow: CapturedFlow) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        LazyVStack(alignment: .leading, spacing: 20) {
             VStack(spacing: 0) {
                 HStack(alignment: .bottom, spacing: 20) {
                     ForEach(RawPart.allCases) { part in
                         let active = selectedRawPart == part
                         Button {
                             selectedRawPart = part
+                            expandRawBody = false
                         } label: {
                             VStack(spacing: 8) {
                                 Text(part.rawValue)
@@ -315,8 +331,22 @@ struct FlowDetailView: View {
         }
     }
 
-    private func rawBlock(title: String, content: String, trailing: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func rawBlock(title: String, content: String, trailing: String? = nil, allowTruncate: Bool = false) -> some View {
+        let previewLimit = 20_000
+        let truncated = allowTruncate && !expandRawBody && content.count > previewLimit
+        let visibleText: String = {
+            if truncated {
+                let endIdx = content.index(content.startIndex, offsetBy: previewLimit)
+                return String(content[..<endIdx])
+            }
+            return content
+        }()
+        let lines = visibleText.split(separator: "\n", omittingEmptySubsequences: false)
+        let chunks: [String] = stride(from: 0, to: lines.count, by: 60).map { start in
+            lines[start..<min(start + 60, lines.count)].joined(separator: "\n")
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 PulseSectionHeader(title: title, trailing: trailing)
                 PulseLinkButton(title: "复制") {
@@ -324,11 +354,33 @@ struct FlowDetailView: View {
                     showToast("已复制\(title)")
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(content)
-                    .font(.system(size: 12, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+
+            VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
+                        Text(chunk)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(PulseTheme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .textSelection(.enabled)
+
+                if truncated {
+                    PulseDivider()
+                        .padding(.vertical, 10)
+                    HStack {
+                        Text("为保证流畅仅预览前 \(previewLimit / 1000)K 字符")
+                            .font(.caption)
+                            .foregroundStyle(PulseTheme.inkSecondary)
+                        Spacer(minLength: 8)
+                        PulseLinkButton(title: "展开全部") {
+                            expandRawBody = true
+                        }
+                    }
+                }
             }
             .pulseBlock()
         }
@@ -337,13 +389,14 @@ struct FlowDetailView: View {
     @ViewBuilder
     private func rawOptionalBlock(title: String, content: String?, trailing: String? = nil, emptyText: String) -> some View {
         if let content, !content.isEmpty {
-            rawBlock(title: title, content: content, trailing: trailing)
+            rawBlock(title: title, content: content, trailing: trailing, allowTruncate: true)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 PulseSectionHeader(title: title)
+                    .padding(.horizontal, 4)
                 Text(emptyText)
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PulseTheme.inkTertiary)
                     .padding(.vertical, 11)
             }
         }
