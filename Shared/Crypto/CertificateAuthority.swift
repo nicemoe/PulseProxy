@@ -58,6 +58,7 @@ public final class CertificateAuthority: @unchecked Sendable {
     private var cachedCACertDER: Data?
     private var cachedCASubjectKeyID: Data?
     private var cachedLeafPrivateKey: SecKey?
+    private var cachedLeafPrivateKeyPKCS1: Data?
     private var cachedLeafPublicKeyPKCS1: Data?
 
     /// In-memory LRU-like cache of per-host TLS identities (capped to stay lean in NetworkExtension).
@@ -124,6 +125,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         cachedCACertDER = nil
         cachedCASubjectKeyID = nil
         cachedLeafPrivateKey = nil
+        cachedLeafPrivateKeyPKCS1 = nil
         cachedLeafPublicKeyPKCS1 = nil
         identityCache.removeAll()
         identityOrder.removeAll()
@@ -285,6 +287,7 @@ public final class CertificateAuthority: @unchecked Sendable {
             cachedCACertDER = nil
             cachedCASubjectKeyID = nil
             cachedLeafPrivateKey = nil
+            cachedLeafPrivateKeyPKCS1 = nil
             cachedLeafPublicKeyPKCS1 = nil
             identityCache.removeAll()
             identityOrder.removeAll()
@@ -309,6 +312,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         guard let caPrivateKey = cachedCAKey,
               let caSKI = cachedCASubjectKeyID,
               let leafPrivateKey = cachedLeafPrivateKey,
+              let leafPrivPKCS1 = cachedLeafPrivateKeyPKCS1,
               let leafPubPKCS1 = cachedLeafPublicKeyPKCS1 else {
             throw CertificateError.keyImportFailed
         }
@@ -331,12 +335,21 @@ public final class CertificateAuthority: @unchecked Sendable {
             throw CertificateError.certificateCreationFailed
         }
 
-        let identity = try makeIdentityInLocalKeychain(
-            certificate: secCert,
+        let identity: SecIdentity
+        if let p12Identity = try? makeIdentityViaPKCS12(
             certificateDER: leafDER,
-            privateKey: leafPrivateKey,
-            host: host
-        )
+            privateKeyPKCS1: leafPrivPKCS1,
+            publicKeyPKCS1: leafPubPKCS1
+        ) {
+            identity = p12Identity
+        } else {
+            identity = try makeIdentityInLocalKeychain(
+                certificate: secCert,
+                certificateDER: leafDER,
+                privateKey: leafPrivateKey,
+                host: host
+            )
+        }
 
         // Update bounded in-memory cache
         identityCache[host] = identity
@@ -360,7 +373,8 @@ public final class CertificateAuthority: @unchecked Sendable {
     }
 
     private func loadOrGenerateMaterialsLocked() throws -> Data {
-        if cachedCAKey != nil, cachedCACertDER != nil, cachedLeafPrivateKey != nil, cachedLeafPublicKeyPKCS1 != nil {
+        if cachedCAKey != nil, cachedCACertDER != nil, cachedLeafPrivateKey != nil,
+           cachedLeafPrivateKeyPKCS1 != nil, cachedLeafPublicKeyPKCS1 != nil {
             return cachedCACertDER!
         }
 
@@ -380,6 +394,7 @@ public final class CertificateAuthority: @unchecked Sendable {
                let leafPub = SecKeyCopyPublicKey(leafKey),
                let leafPubDER = exportKeyData(leafPub) {
                 cachedLeafPrivateKey = leafKey
+                cachedLeafPrivateKeyPKCS1 = leafKeyDER
                 cachedLeafPublicKeyPKCS1 = leafPubDER
             } else {
                 let leafKey = try generateRSAPrivateKey(bits: 2048)
@@ -390,6 +405,7 @@ public final class CertificateAuthority: @unchecked Sendable {
                 }
                 try writeProtected(leafKeyDER, to: leafKeyURL)
                 cachedLeafPrivateKey = leafKey
+                cachedLeafPrivateKeyPKCS1 = leafKeyDER
                 cachedLeafPublicKeyPKCS1 = leafPubDER
             }
             return certDER
@@ -446,6 +462,7 @@ public final class CertificateAuthority: @unchecked Sendable {
         cachedCACertDER = caCertDER
         cachedCASubjectKeyID = ski
         cachedLeafPrivateKey = leafKey
+        cachedLeafPrivateKeyPKCS1 = leafKeyDER
         cachedLeafPublicKeyPKCS1 = leafPubPKCS1
 
         return caCertDER
@@ -573,6 +590,127 @@ public final class CertificateAuthority: @unchecked Sendable {
             ASN1DER.algorithmIdentifierRSAWithSHA256(),
             ASN1DER.bitString(signature, unusedBits: 0)
         ])
+    }
+
+    /// Creates an in-memory `SecIdentity` via RFC 7292 unencrypted PKCS#12 (`SecPKCS12Import`).
+    /// Works identically on iOS and macOS with zero Keychain matching/entitlement issues!
+    private func makeIdentityViaPKCS12(
+        certificateDER: Data,
+        privateKeyPKCS1: Data,
+        publicKeyPKCS1: Data
+    ) throws -> SecIdentity {
+        let localKeyId = sha1(publicKeyPKCS1)
+        let localKeyIdAttr = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 9, 21]), // localKeyID
+            ASN1DER.set([ASN1DER.octetString(localKeyId)])
+        ])
+        let bagAttrs = ASN1DER.set([localKeyIdAttr])
+
+        // PKCS#8 PrivateKeyInfo wrapping PKCS#1 RSAPrivateKey
+        let rsaAlgId = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 1, 1]),
+            ASN1DER.null()
+        ])
+        let privateKeyInfo = ASN1DER.sequence([
+            ASN1DER.integer(0),
+            rsaAlgId,
+            ASN1DER.octetString(privateKeyPKCS1)
+        ])
+
+        // SafeBag 1: keyBag (1.2.840.113549.1.12.10.1.1)
+        let keyBag = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 12, 10, 1, 1]),
+            ASN1DER.explicitContext(tagNumber: 0, content: privateKeyInfo),
+            bagAttrs
+        ])
+
+        // SafeBag 2: certBag (1.2.840.113549.1.12.10.1.3) -> x509Certificate (1.2.840.113549.1.9.22.1)
+        let certBagValue = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 9, 22, 1]),
+            ASN1DER.explicitContext(tagNumber: 0, content: ASN1DER.octetString(certificateDER))
+        ])
+        let certBag = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 12, 10, 1, 3]),
+            ASN1DER.explicitContext(tagNumber: 0, content: certBagValue),
+            bagAttrs
+        ])
+
+        let safeContents = ASN1DER.sequence([keyBag, certBag])
+        let safeContentInfo = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 7, 1]), // pkcs7-data
+            ASN1DER.explicitContext(tagNumber: 0, content: ASN1DER.octetString(safeContents))
+        ])
+        let authenticatedSafe = ASN1DER.sequence([safeContentInfo])
+
+        let authSafeContentInfo = ASN1DER.sequence([
+            ASN1DER.oid([1, 2, 840, 113549, 1, 7, 1]), // pkcs7-data
+            ASN1DER.explicitContext(tagNumber: 0, content: ASN1DER.octetString(authenticatedSafe))
+        ])
+
+        // RFC 7292 Appendix B.2 HMAC-SHA1 MacData for empty passphrase "" (iterations = 1)
+        let salt = Data([0x50, 0x75, 0x6C, 0x73, 0x65, 0x43, 0x41, 0x31])
+        let macKey = pkcs12DeriveSHA1Key(idByte: 3, salt: salt, passwordBMP: Data([0x00, 0x00]), iterations: 1)
+        let hmac = Data(HMAC<Insecure.SHA1>.authenticationCode(for: authenticatedSafe, using: SymmetricKey(data: macKey)))
+
+        let sha1AlgId = ASN1DER.sequence([
+            ASN1DER.oid([1, 3, 14, 3, 2, 26]), // id-sha1
+            ASN1DER.null()
+        ])
+        let digestInfo = ASN1DER.sequence([
+            sha1AlgId,
+            ASN1DER.octetString(hmac)
+        ])
+        let macData = ASN1DER.sequence([
+            digestInfo,
+            ASN1DER.octetString(salt),
+            ASN1DER.integer(1)
+        ])
+
+        let pfx = ASN1DER.sequence([
+            ASN1DER.integer(3),
+            authSafeContentInfo,
+            macData
+        ])
+
+        let options: [String: Any] = [
+            kSecImportExportPassphrase as String: ""
+        ]
+        var rawItems: CFArray?
+        let status = SecPKCS12Import(pfx as CFData, options as CFDictionary, &rawItems)
+        guard status == errSecSuccess,
+              let items = rawItems as? [[String: Any]],
+              let first = items.first,
+              let identityRef = first[kSecImportItemIdentity as String] else {
+            throw CertificateError.identityCreationFailed(status)
+        }
+        return (identityRef as! SecIdentity)
+    }
+
+    private func pkcs12DeriveSHA1Key(idByte: UInt8, salt: Data, passwordBMP: Data, iterations: Int) -> Data {
+        let v = 64 // SHA-1 block size
+        let d = Data(repeating: idByte, count: v)
+
+        func pad(_ input: Data) -> Data {
+            guard !input.isEmpty else { return Data() }
+            let targetLen = v * ((input.count + v - 1) / v)
+            var out = Data(capacity: targetLen)
+            for i in 0..<targetLen {
+                out.append(input[i % input.count])
+            }
+            return out
+        }
+
+        var combined = d
+        combined.append(pad(salt))
+        combined.append(pad(passwordBMP))
+
+        var digest = Data(Insecure.SHA1.hash(data: combined))
+        if iterations > 1 {
+            for _ in 1..<iterations {
+                digest = Data(Insecure.SHA1.hash(data: digest))
+            }
+        }
+        return digest
     }
 
     private func makeIdentityInLocalKeychain(
