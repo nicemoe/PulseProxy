@@ -61,8 +61,8 @@
 		EE431290F37636BB681B1F9C /* Security.framework */ = {isa = PBXBuildFile; fileRef = CEED02E7E4753DE09BC7AD1C /* Security.framework */; };
 		18C6C6414773122260B78486 /* CryptoKit.framework */ = {isa = PBXBuildFile; fileRef = F525504E395DFCFE0918F5EA /* CryptoKit.framework */; };
 		FC07BC0C45D9F9540F86D545 /* CryptoKit.framework */ = {isa = PBXBuildFile; fileRef = F525504E395DFCFE0918F5EA /* CryptoKit.framework */; };
-		97E6EEE5D5FC78AACA21B997 /* Compression.framework */ = {isa = PBXBuildFile; fileRef = FB53E265E60C941A644F6B9B /* Compression.framework */; };
-		91096022B93DB53F37056B3D /* Compression.framework */ = {isa = PBXBuildFile; fileRef = FB53E265E60C941A644F6B9B /* Compression.framework */; };
+		A9B0A8D22689B5AADC171950 /* libcompression.tbd */ = {isa = PBXBuildFile; fileRef = A8BF5257665F540238D2C78F /* libcompression.tbd */; };
+		EDC1EE8C79D6376871B26CDB /* libcompression.tbd */ = {isa = PBXBuildFile; fileRef = A8BF5257665F540238D2C78F /* libcompression.tbd */; };
 		79D2BC3AA87E32552A619B60 /* libsqlite3.tbd */ = {isa = PBXBuildFile; fileRef = 19BFC750594422C6C233C02D /* libsqlite3.tbd */; };
 		087FB5ADFF326146A34A6442 /* libsqlite3.tbd */ = {isa = PBXBuildFile; fileRef = 19BFC750594422C6C233C02D /* libsqlite3.tbd */; };
 /* End PBXBuildFile section */
@@ -138,7 +138,7 @@
 		60D9BE02F6F769E3984F1C43 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "Network.framework"; path = "System/Library/Frameworks/Network.framework"; sourceTree = SDKROOT; };
 		CEED02E7E4753DE09BC7AD1C /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "Security.framework"; path = "System/Library/Frameworks/Security.framework"; sourceTree = SDKROOT; };
 		F525504E395DFCFE0918F5EA /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "CryptoKit.framework"; path = "System/Library/Frameworks/CryptoKit.framework"; sourceTree = SDKROOT; };
-		FB53E265E60C941A644F6B9B /* Compression.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "Compression.framework"; path = "System/Library/Frameworks/Compression.framework"; sourceTree = SDKROOT; };
+		A8BF5257665F540238D2C78F /* libcompression.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = "libcompression.tbd"; path = "usr/lib/libcompression.tbd"; sourceTree = SDKROOT; };
 		19BFC750594422C6C233C02D /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = "libsqlite3.tbd"; path = "usr/lib/libsqlite3.tbd"; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -151,7 +151,7 @@
 				686284BF07692670E3069E6B /* Network.framework */,
 				EFC67D1B169E231AC32F004A /* Security.framework */,
 				18C6C6414773122260B78486 /* CryptoKit.framework */,
-				97E6EEE5D5FC78AACA21B997 /* Compression.framework */,
+				A9B0A8D22689B5AADC171950 /* libcompression.tbd */,
 				79D2BC3AA87E32552A619B60 /* libsqlite3.tbd */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -164,7 +164,7 @@
 				236685AA86B15F31D7092FC2 /* Network.framework */,
 				EE431290F37636BB681B1F9C /* Security.framework */,
 				FC07BC0C45D9F9540F86D545 /* CryptoKit.framework */,
-				91096022B93DB53F37056B3D /* Compression.framework */,
+				EDC1EE8C79D6376871B26CDB /* libcompression.tbd */,
 				087FB5ADFF326146A34A6442 /* libsqlite3.tbd */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -371,7 +371,7 @@
 				60D9BE02F6F769E3984F1C43 /* Network.framework */,
 				CEED02E7E4753DE09BC7AD1C /* Security.framework */,
 				F525504E395DFCFE0918F5EA /* CryptoKit.framework */,
-				FB53E265E60C941A644F6B9B /* Compression.framework */,
+				A8BF5257665F540238D2C78F /* libcompression.tbd */,
 				19BFC750594422C6C233C02D /* libsqlite3.tbd */,
 			);
 			name = Frameworks;
