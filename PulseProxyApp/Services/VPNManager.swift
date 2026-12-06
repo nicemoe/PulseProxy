@@ -18,6 +18,9 @@ final class VPNManager: ObservableObject {
     @Published private(set) var systemProxySummary: String = ""
     @Published private(set) var activeProxyPort: UInt16 = AppConfig.proxyPort
     @Published private(set) var activeSessionId: String?
+    /// Session shown on the home screen: the running one, or the last one after stopping.
+    /// Starting a capture creates a new session, so the home list and counters start empty.
+    @Published private(set) var displaySessionId: String?
     @Published private(set) var lastSyncError: String?
     /// Extension was stripped by the signer: proxy runs in-app and the user points
     /// Wi-Fi's manual HTTP proxy at 127.0.0.1:<port> instead of using the VPN.
@@ -247,6 +250,7 @@ final class VPNManager: ObservableObject {
 
         let session = CaptureDatabase.shared.createSession()
         self.activeSessionId = session.id
+        self.displaySessionId = session.id
 
         var settings = ProxySettings.load()
         settings.activeSessionId = session.id

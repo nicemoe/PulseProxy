@@ -232,6 +232,17 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
     private let registry: ActiveObjectRegistry
     private var initialBuffer = Data()
     private var finished = false
+    /// Per-CONNECT TLS terminator. Held here (not captured by its own handlers) so that
+    /// cancelling it actually releases its sockets — a self-retaining NWListener leaked 2 fds per request.
+    private var tlsListener: NWListener?
+
+    private func stopTLSListener() {
+        guard let l = tlsListener else { return }
+        tlsListener = nil
+        l.newConnectionHandler = nil
+        l.stateUpdateHandler = nil
+        l.cancel()
+    }
 
     init(client: NWConnection, recorder: FlowRecorder, queue: DispatchQueue, registry: ActiveObjectRegistry) {
         self.client = client
@@ -258,6 +269,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
     private func finish(cancelClient: Bool) {
         guard !finished else { return }
         finished = true
+        stopTLSListener()
         if cancelClient {
             client.cancel()
         }
@@ -545,7 +557,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 return
             }
             accepted = true
-            ephemeralListener.cancel()
+            self.stopTLSListener()
 
             let upstreamTLS = NWProtocolTLS.Options()
             sec_protocol_options_set_tls_server_name(upstreamTLS.securityProtocolOptions, host)
@@ -612,8 +624,8 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             guard let self else { return }
             switch state {
             case .ready:
-                guard let boundPort = ephemeralListener.port else {
-                    ephemeralListener.cancel()
+                guard let boundPort = self.tlsListener?.port else {
+                    self.stopTLSListener()
                     self.finish(cancelClient: true)
                     return
                 }
@@ -628,7 +640,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                         clientConn.send(content: ok, completion: .contentProcessed { [weak self] sendErr in
                             if sendErr != nil {
                                 loopbackClient.cancel()
-                                ephemeralListener.cancel()
+                                self?.stopTLSListener()
                                 self?.finish(cancelClient: true)
                                 return
                             }
@@ -639,7 +651,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     case .failed:
                         loopbackClient.stateUpdateHandler = nil
                         loopbackClient.cancel()
-                        ephemeralListener.cancel()
+                        self.stopTLSListener()
                         self.finish(cancelClient: true)
                     default:
                         break
@@ -647,16 +659,17 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 }
                 loopbackClient.start(queue: self.queue)
             case .waiting(let err):
-                ephemeralListener.cancel()
+                self.stopTLSListener()
                 self.startPassthroughTunnel(host: host, port: port, reason: "TLS 监听等待异常: \(err.localizedDescription)")
             case .failed(let err):
-                ephemeralListener.cancel()
+                self.stopTLSListener()
                 self.startPassthroughTunnel(host: host, port: port, reason: "TLS 监听失败: \(err.localizedDescription)")
             default:
                 break
             }
         }
 
+        self.tlsListener = ephemeralListener
         ephemeralListener.start(queue: queue)
     }
 

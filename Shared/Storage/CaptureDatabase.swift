@@ -525,6 +525,29 @@ public final class CaptureDatabase: @unchecked Sendable {
         }
     }
 
+    /// Exact (uncapped) counters for one session, used by the home screen metrics.
+    public func sessionStats(sessionId: String) -> (total: Int, decrypted: Int, errors: Int) {
+        queue.sync {
+            guard let db else { return (0, 0, 0) }
+            let sql = """
+            SELECT COUNT(*),
+                   COALESCE(SUM(CASE WHEN is_decrypted = 1 THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN COALESCE(status_code, 0) >= 400
+                                       OR (error_message IS NOT NULL AND error_message != '')
+                                     THEN 1 ELSE 0 END), 0)
+            FROM captured_flows WHERE session_id = ?;
+            """
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return (0, 0, 0) }
+            defer { sqlite3_finalize(stmt) }
+            bindText(stmt, 1, sessionId)
+            guard sqlite3_step(stmt) == SQLITE_ROW else { return (0, 0, 0) }
+            return (Int(sqlite3_column_int64(stmt, 0)),
+                    Int(sqlite3_column_int64(stmt, 1)),
+                    Int(sqlite3_column_int64(stmt, 2)))
+        }
+    }
+
     public func fetchStats() -> (sessionCount: Int, flowCount: Int, dbSizeBytes: Int64) {
         queue.sync {
             guard let db else { return (0, 0, 0) }

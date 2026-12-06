@@ -78,7 +78,7 @@ struct CaptureHomeView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                Text("\(viewModel.flows.count) 条")
+                                Text("\(viewModel.stats.total) 条")
                                     .font(.system(.caption, design: .monospaced))
                                     .foregroundStyle(.tertiary)
                             }
@@ -95,6 +95,9 @@ struct CaptureHomeView: View {
                     viewModel.reload()
                 }
                 .onChange(of: vpnManager.status) { _, _ in
+                    viewModel.reload()
+                }
+                .onChange(of: vpnManager.displaySessionId) { _, _ in
                     viewModel.reload()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -272,17 +275,17 @@ struct CaptureHomeView: View {
             HStack(spacing: 0) {
                 heroMetric(
                     title: "已捕获",
-                    value: "\(viewModel.flows.count)",
+                    value: "\(viewModel.stats.total)",
                     color: .primary
                 )
                 Divider().frame(height: 28)
                 heroMetric(
                     title: "HTTPS 已解密",
-                    value: "\(viewModel.flows.filter(\.isDecrypted).count)",
+                    value: "\(viewModel.stats.decrypted)",
                     color: .green
                 )
                 Divider().frame(height: 28)
-                let errorCount = viewModel.flows.filter { ($0.statusCode ?? 0) >= 400 || $0.errorMessage != nil }.count
+                let errorCount = viewModel.stats.errors
                 heroMetric(
                     title: "异常响应",
                     value: "\(errorCount)",
@@ -343,7 +346,9 @@ struct CaptureHomeView: View {
     private func heroMetric(title: String, value: String, color: Color) -> some View {
         VStack(spacing: 4) {
             Text(value)
-                .font(.system(.title3, design: .monospaced).weight(.bold))
+                .font(.system(.title2, design: .monospaced).weight(.bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
                 .foregroundStyle(color)
             Text(title)
                 .font(.caption2.weight(.medium))
@@ -385,7 +390,7 @@ struct CaptureHomeView: View {
 
                 if viewModel.query.hasActiveFilters {
                     Button("重置") {
-                        viewModel.query = FlowSearchQuery(limit: 250)
+                        viewModel.query = FlowSearchQuery(limit: 1000)
                     }
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)

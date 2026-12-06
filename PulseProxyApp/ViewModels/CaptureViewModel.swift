@@ -4,7 +4,8 @@ import Foundation
 @MainActor
 final class CaptureViewModel: ObservableObject {
     @Published var flows: [CapturedFlow] = []
-    @Published var query = FlowSearchQuery(limit: 250)
+    @Published var stats: (total: Int, decrypted: Int, errors: Int) = (0, 0, 0)
+    @Published var query = FlowSearchQuery(limit: 1000)
     @Published var isShowingFilterSheet = false
     @Published var isReplayingFlowId: String?
     @Published var toastMessage: String?
@@ -44,18 +45,20 @@ final class CaptureViewModel: ObservableObject {
 
     func reload() {
         var currentQuery = query
-        if VPNManager.shared.isRunning, let sessionId = VPNManager.shared.activeSessionId {
-            currentQuery.sessionId = sessionId
-        } else {
-            currentQuery.sessionId = nil
-        }
+        let sessionId = VPNManager.shared.displaySessionId
+        currentQuery.sessionId = sessionId
 
         refreshTask?.cancel()
         refreshTask = Task.detached(priority: .userInitiated) { [currentQuery] in
             let fetched = CaptureDatabase.shared.searchFlows(currentQuery)
+            let counts = sessionId.map { CaptureDatabase.shared.sessionStats(sessionId: $0) }
+                ?? (fetched.count,
+                    fetched.filter(\.isDecrypted).count,
+                    fetched.filter { ($0.statusCode ?? 0) >= 400 || $0.errorMessage != nil }.count)
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 self?.flows = fetched
+                self?.stats = counts
             }
         }
     }
