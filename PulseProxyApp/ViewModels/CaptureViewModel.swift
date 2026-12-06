@@ -99,7 +99,8 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func seedSampleData() {
-        _ = SampleTrafficService.seedSampleSession()
+        let sid = SampleTrafficService.seedSampleSession(into: VPNManager.shared.activeSessionId)
+        VPNManager.shared.showSession(sid)
         reload()
         showToast("已生成 5 条示例抓包记录")
     }
@@ -143,8 +144,11 @@ final class CaptureViewModel: ObservableObject {
             let result = try? await ReplayService.shared.execute(
                 draft: draft,
                 saveToHistory: true,
-                targetSessionId: VPNManager.shared.activeSessionId
+                targetSessionId: VPNManager.shared.activeSessionId ?? VPNManager.shared.displaySessionId
             )
+            if let result, VPNManager.shared.displaySessionId != result.sessionId {
+                VPNManager.shared.showSession(result.sessionId)
+            }
             reload()
             if let code = result?.statusCode {
                 showToast("测试请求成功 · HTTP \(code)")

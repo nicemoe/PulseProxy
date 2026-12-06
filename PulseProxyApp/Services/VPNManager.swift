@@ -247,6 +247,10 @@ final class VPNManager: ObservableObject {
         recorder?.updateSettings(settings)
     }
 
+    func showSession(_ sessionId: String) {
+        displaySessionId = sessionId
+    }
+
     // MARK: - Local In-Process Proxy Lifecycle
 
     private func startLocalProxyIfNeeded() async throws -> UInt16 {

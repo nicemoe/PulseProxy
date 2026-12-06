@@ -3,13 +3,17 @@ import Foundation
 /// Seeds realistic developer API traffic for immediate exploration in iOS Simulator
 /// or on-device preview without requiring an external app to trigger requests first.
 enum SampleTrafficService {
-    static func seedSampleSession() -> CaptureSession {
-        let session = CaptureDatabase.shared.createSession(title: "开发联调示例会话")
+    @discardableResult
+    static func seedSampleSession(into targetSessionId: String? = nil) -> String {
+        let createdSession = targetSessionId == nil
+            ? CaptureDatabase.shared.createSession(title: "开发联调示例会话")
+            : nil
+        let sid = targetSessionId ?? createdSession!.id
         let now = Date()
 
         let flows: [CapturedFlow] = [
             CapturedFlow(
-                sessionId: session.id,
+                sessionId: sid,
                 createdAt: now.addingTimeInterval(-180),
                 completedAt: now.addingTimeInterval(-179.72),
                 durationMs: 280,
@@ -46,7 +50,7 @@ enum SampleTrafficService {
                 isDecrypted: true
             ),
             CapturedFlow(
-                sessionId: session.id,
+                sessionId: sid,
                 createdAt: now.addingTimeInterval(-120),
                 completedAt: now.addingTimeInterval(-119.86),
                 durationMs: 142,
@@ -78,7 +82,7 @@ enum SampleTrafficService {
                 isDecrypted: true
             ),
             CapturedFlow(
-                sessionId: session.id,
+                sessionId: sid,
                 createdAt: now.addingTimeInterval(-75),
                 completedAt: now.addingTimeInterval(-74.61),
                 durationMs: 390,
@@ -112,7 +116,7 @@ enum SampleTrafficService {
                 isDecrypted: true
             ),
             CapturedFlow(
-                sessionId: session.id,
+                sessionId: sid,
                 createdAt: now.addingTimeInterval(-30),
                 completedAt: now.addingTimeInterval(-29.91),
                 durationMs: 88,
@@ -142,7 +146,7 @@ enum SampleTrafficService {
                 isDecrypted: true
             ),
             CapturedFlow(
-                sessionId: session.id,
+                sessionId: sid,
                 createdAt: now.addingTimeInterval(-10),
                 completedAt: now.addingTimeInterval(-9.42),
                 durationMs: 580,
@@ -174,8 +178,10 @@ enum SampleTrafficService {
         for flow in flows {
             CaptureDatabase.shared.upsertFlow(flow)
         }
-        CaptureDatabase.shared.endSession(id: session.id)
-        DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
-        return session
+        if let createdSession {
+            CaptureDatabase.shared.endSession(id: createdSession.id)
+        }
+        NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
+        return sid
     }
 }
