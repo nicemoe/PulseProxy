@@ -84,9 +84,9 @@ struct FlowRowView: View {
                 }
                 .padding(.top, 1)
             } else if let errorMessage = flow.errorMessage {
-                Text(errorMessage)
+                Text(errorMessage.split(separator: "\n").first.map(String.init) ?? errorMessage)
                     .font(.caption2)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(flow.isPinningFailure ? .orange : .red)
                     .lineLimit(1)
             }
         }

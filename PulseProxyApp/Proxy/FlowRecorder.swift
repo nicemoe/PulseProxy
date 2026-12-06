@@ -46,6 +46,33 @@ final class FlowRecorder: @unchecked Sendable {
         return autoBypassHosts.contains(host.lowercased())
     }
 
+    /// Whether the Pulse root CA is installed and fully trusted (evaluated once per capture session).
+    private lazy var caTrusted: Bool = CertificateAuthority.shared.evaluateSystemTrust().isTrusted
+
+    /// Human-readable reason for a failed HTTPS interception, distinguishing:
+    ///  - the app rejecting our certificate although the CA is trusted  -> SSL Pinning
+    ///  - the CA itself not being trusted yet                             -> trust settings
+    ///  - the real server being unreachable                               -> upstream problem
+    /// The first line is the summary shown in lists; the raw system error follows after a newline.
+    func handshakeFailureMessage(host: String, detail: String, clientSide: Bool) -> String {
+        let summary: String
+        if !clientSide {
+            summary = "无法连接到目标服务器"
+        } else {
+            lock.lock()
+            let trusted = caTrusted
+            lock.unlock()
+            if trusted {
+                summary = isAutoBypassed(host: host)
+                    ? "该 App 只信任自己的证书（SSL Pinning），已自动直通，后续请求不再解密"
+                    : "该 App 只信任自己的证书（SSL Pinning），拒绝了 Pulse 的证书"
+            } else {
+                summary = "Pulse 根证书尚未被信任：请到 设置 → 通用 → 关于本机 → 证书信任设置 中开启"
+            }
+        }
+        return "\(summary)\n技术细节：\(detail)"
+    }
+
     init(sessionId: String, initialSettings: ProxySettings = ProxySettings.load(), database: CaptureDatabase = .shared) {
         self.sessionId = sessionId
         self.currentSettings = initialSettings

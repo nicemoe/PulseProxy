@@ -146,6 +146,9 @@ struct FlowDetailView: View {
                     if flow.isReplayed {
                         TagPill(text: "重放", color: PulseTheme.accent)
                     }
+                    if flow.isPinningFailure {
+                        TagPill(text: "证书锁定", color: .orange)
+                    }
                     Spacer()
                     Text(flow.formattedDuration)
                         .font(.system(.caption, design: .monospaced).weight(.semibold))
@@ -196,16 +199,52 @@ struct FlowDetailView: View {
     private func overviewSection(_ flow: CapturedFlow) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let error = flow.errorMessage {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                let parts = error.split(separator: "\n", maxSplits: 1).map(String.init)
+                let summary = parts.first ?? error
+                let detail = parts.count > 1 ? parts[1] : nil
+                let tint: Color = flow.isPinningFailure ? .orange : .red
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: flow.isPinningFailure ? "lock.shield.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(tint)
+                        Text(summary)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(tint)
+                    }
+                    if flow.isPinningFailure {
+                        Text("这类 App 内置了自己的证书校验，任何抓包工具都无法解密它的 HTTPS。可以将该域名加入直通，保证 App 正常联网（只记录连接，不解密内容）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button {
+                            var settings = ProxySettings.load()
+                            let h = flow.host.lowercased()
+                            if !settings.bypassHosts.contains(h) {
+                                settings.bypassHosts.append(h)
+                                settings.save()
+                                VPNManager.shared.pushSettingsToTunnel(settings)
+                            }
+                            showToast("已将 \(flow.host) 加入直通白名单")
+                        } label: {
+                            Label("将该域名加入直通白名单", systemImage: "shield.slash")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.orange.opacity(0.15), in: Capsule())
+                                .foregroundStyle(.orange)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             VStack(spacing: 0) {
@@ -213,7 +252,9 @@ struct FlowDetailView: View {
                 Divider().padding(.leading, 12)
                 metaRow("协议", "\(flow.scheme.uppercased()) · \(flow.protocolVersion)")
                 Divider().padding(.leading, 12)
-                metaRow("状态", flow.statusCode.map { "\($0) \(flow.statusText ?? "")" } ?? "无响应")
+                metaRow("状态", flow.statusCode.map { "\($0) \(flow.statusText ?? "")" }
+                    ?? (flow.isPinningFailure ? "证书锁定，握手被 App 拒绝"
+                        : (flow.method == "CONNECT" && flow.errorMessage != nil ? "握手失败" : "无响应")))
                 Divider().padding(.leading, 12)
                 metaRow("耗时", flow.formattedDuration)
                 Divider().padding(.leading, 12)

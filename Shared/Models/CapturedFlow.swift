@@ -182,6 +182,11 @@ public struct CapturedFlow: Identifiable, Hashable, Codable, Sendable {
         responseContentType?.lowercased().hasPrefix("image/") == true
     }
 
+    /// The client app refused our MITM certificate although the root CA is trusted (SSL Pinning).
+    public var isPinningFailure: Bool {
+        errorMessage?.contains("SSL Pinning") == true && statusCode == nil
+    }
+
     public var isResponseJSON: Bool {
         if responseContentType?.lowercased().contains("json") == true { return true }
         guard let text = responseBodyText?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }

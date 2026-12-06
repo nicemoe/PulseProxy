@@ -592,7 +592,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 queue: bridgeQueue,
                 registry: self.registry,
                 initialClientData: Data(),
-                onHandshakeFailure: { [recorder = self.recorder] tlsError in
+                onHandshakeFailure: { [recorder = self.recorder] tlsError, clientSide in
                     let flow = CapturedFlow(
                         sessionId: recorder.sessionId,
                         createdAt: connectStart,
@@ -606,7 +606,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                         url: "https://\(host)\(port == 443 ? "" : ":\(port)")",
                         isHTTPS: true,
                         isDecrypted: false,
-                        errorMessage: "HTTPS 握手失败（请确认已信任根证书，或该 App 启用了 SSL Pinning 可加入直通白名单）: \(tlsError)"
+                        errorMessage: recorder.handshakeFailureMessage(host: host, detail: tlsError, clientSide: clientSide)
                     )
                     recorder.record(flow)
                 }
@@ -772,7 +772,7 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
     private let recorder: FlowRecorder
     private let queue: DispatchQueue
     private let registry: ActiveObjectRegistry
-    private let onHandshakeFailure: ((String) -> Void)?
+    private let onHandshakeFailure: ((String, Bool) -> Void)?
 
     private var clientBuffer: Data
     private var upstreamBuffer = Data()
@@ -796,7 +796,7 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
         queue: DispatchQueue,
         registry: ActiveObjectRegistry,
         initialClientData: Data,
-        onHandshakeFailure: ((String) -> Void)? = nil
+        onHandshakeFailure: ((String, Bool) -> Void)? = nil
     ) {
         self.client = client
         self.upstream = upstream
@@ -824,7 +824,7 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
                 if !self.completedAnyRequest {
                     // Client rejected our MITM certificate (SSL pinning / untrusted CA).
                     if self.isDecrypted { self.recorder.noteClientTLSFailure(host: self.host) }
-                    self.onHandshakeFailure?(err.localizedDescription)
+                    self.onHandshakeFailure?(err.localizedDescription, true)
                 }
                 self.teardown()
             case .cancelled:
@@ -842,12 +842,12 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
                 self.beginIfReady()
             case .waiting(let err):
                 if !self.completedAnyRequest {
-                    self.onHandshakeFailure?("上游连接不可达: \(err.localizedDescription)")
+                    self.onHandshakeFailure?("上游连接不可达: \(err.localizedDescription)", false)
                 }
                 self.teardown()
             case .failed(let err):
                 if !self.completedAnyRequest {
-                    self.onHandshakeFailure?("上游连接失败: \(err.localizedDescription)")
+                    self.onHandshakeFailure?("上游连接失败: \(err.localizedDescription)", false)
                 }
                 self.teardown()
             case .cancelled:
