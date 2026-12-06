@@ -185,36 +185,27 @@ struct CaptureHomeView: View {
         }
     }
 
-    // MARK: - Capture Control Header (centered flat power button on pure white)
+    // MARK: - Capture Control Header (Option A: symmetrical 3-control bar + 3-column metrics)
 
     private var statusHeader: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 8) {
-                powerToggleButton
+        VStack(spacing: 18) {
+            // Top row: 3 symmetrically aligned circular controls (Cert | Power | Probe)
+            HStack(alignment: .bottom, spacing: 0) {
+                certQuickButton
+                    .frame(maxWidth: .infinity)
 
-                if vpnManager.isTransitioning {
-                    Text(vpnManager.statusLabel)
-                        .font(.footnote)
-                        .foregroundStyle(PulseTheme.inkSecondary)
-                } else if vpnManager.isRunning, let start = vpnManager.connectedDate {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(PulseTheme.live)
-                                .frame(width: 6, height: 6)
-                            Text(formatElapsed(elapsed))
-                                .font(.footnote.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(PulseTheme.inkSecondary)
-                        }
-                    }
+                VStack(spacing: 7) {
+                    powerToggleButton
+                    powerCaption
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
+                .frame(maxWidth: .infinity)
 
-            // Centered 3-column metrics
+                probeQuickButton
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.top, 6)
+
+            // Bottom row: 3 centered metrics aligned cleanly on the exact same 3 axes
             HStack(spacing: 0) {
                 statColumn(
                     value: viewModel.stats.total,
@@ -233,48 +224,6 @@ struct CaptureHomeView: View {
                 )
             }
 
-            // Quiet utility strip: Certificate status + probe / port
-            HStack(spacing: 12) {
-                Button {
-                    showCertSetup = true
-                } label: {
-                    let trusted = viewModel.caTrustStatus.isTrusted
-                    HStack(spacing: 5) {
-                        Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
-                        Text(trusted ? "根证书已信任" : "根证书未信任，去配置")
-                            .font(.footnote)
-                            .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(PulseTheme.inkTertiary)
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 8)
-
-                if vpnManager.isRunning {
-                    Button {
-                        viewModel.sendProxySelfTestRequest()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 11))
-                            Text("发送探测")
-                                .font(.footnote.weight(.medium))
-                        }
-                        .foregroundStyle(PulseTheme.accent)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text("127.0.0.1:\(String(vpnManager.activeProxyPort))")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(PulseTheme.inkTertiary)
-                }
-            }
-
             if let proxyErr = vpnManager.diagnostics?.lastError ?? vpnManager.lastSyncError, vpnManager.isRunning {
                 PulseNotice(systemImage: "exclamationmark.triangle", text: proxyErr, tint: .red)
             }
@@ -289,6 +238,94 @@ struct CaptureHomeView: View {
 
             PulseDivider()
                 .padding(.top, 2)
+        }
+    }
+
+    private var certQuickButton: some View {
+        let trusted = viewModel.caTrustStatus.isTrusted
+
+        return Button {
+            showCertSetup = true
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(trusted ? PulseTheme.surface : Color.orange.opacity(0.12))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
+                }
+                .frame(height: 60)
+
+                Text(trusted ? "已信任" : "未信任")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(trusted ? "根证书已信任" : "根证书未信任，点击配置")
+    }
+
+    private var probeQuickButton: some View {
+        let running = vpnManager.isRunning
+
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if running {
+                viewModel.sendProxySelfTestRequest()
+            } else {
+                viewModel.sendLiveTestRequest()
+            }
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(PulseTheme.surface)
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(running ? PulseTheme.accent : PulseTheme.inkSecondary)
+                }
+                .frame(height: 60)
+
+                Text("探测")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(PulseTheme.inkSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("发送探测请求")
+    }
+
+    @ViewBuilder
+    private var powerCaption: some View {
+        if vpnManager.isTransitioning {
+            Text(vpnManager.statusLabel)
+                .font(.system(size: 11.5))
+                .foregroundStyle(PulseTheme.inkSecondary)
+                .lineLimit(1)
+        } else if vpnManager.isRunning, let start = vpnManager.connectedDate {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(PulseTheme.live)
+                        .frame(width: 5.5, height: 5.5)
+                    Text(formatElapsed(elapsed))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(PulseTheme.live)
+                }
+                .lineLimit(1)
+            }
+        } else {
+            Text("抓包")
+                .font(.system(size: 11.5))
+                .foregroundStyle(PulseTheme.inkSecondary)
+                .lineLimit(1)
         }
     }
 
