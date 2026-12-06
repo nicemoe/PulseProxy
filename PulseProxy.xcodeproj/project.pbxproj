@@ -18,6 +18,8 @@
 		1B620463BBA982B094A5245A /* CapturedFlow.swift */ = {isa = PBXBuildFile; fileRef = BC44A35B134082B3BFC102C1 /* CapturedFlow.swift */; };
 		1C1861ED3680A1FE2152794D /* ProxySettings.swift */ = {isa = PBXBuildFile; fileRef = C5F15CE00097F67C395FFC9E /* ProxySettings.swift */; };
 		6D18AFA097E48E4B342023F5 /* ProxySettings.swift */ = {isa = PBXBuildFile; fileRef = C5F15CE00097F67C395FFC9E /* ProxySettings.swift */; };
+		0017AE06FB3061B2641CCEB7 /* TunnelIPC.swift */ = {isa = PBXBuildFile; fileRef = 55DF0580755B8A3A866D2C27 /* TunnelIPC.swift */; };
+		CC7943DEBF7D8D9EC523561A /* TunnelIPC.swift */ = {isa = PBXBuildFile; fileRef = 55DF0580755B8A3A866D2C27 /* TunnelIPC.swift */; };
 		8803549402E83E77C51B2C83 /* CaptureDatabase.swift */ = {isa = PBXBuildFile; fileRef = B0C2894D03F9A5DA1551D50A /* CaptureDatabase.swift */; };
 		D2EE18E1A1BC139BB1DD22DF /* CaptureDatabase.swift */ = {isa = PBXBuildFile; fileRef = B0C2894D03F9A5DA1551D50A /* CaptureDatabase.swift */; };
 		334DB1645FC374DAA86DE31E /* CompressionHelper.swift */ = {isa = PBXBuildFile; fileRef = E9225C6AF27B39284CC8F187 /* CompressionHelper.swift */; };
@@ -130,6 +132,7 @@
 		8C278C80D9D64464FB05710F /* CertificateAuthority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CertificateAuthority.swift"; sourceTree = "<group>"; };
 		BC44A35B134082B3BFC102C1 /* CapturedFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CapturedFlow.swift"; sourceTree = "<group>"; };
 		C5F15CE00097F67C395FFC9E /* ProxySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxySettings.swift"; sourceTree = "<group>"; };
+		55DF0580755B8A3A866D2C27 /* TunnelIPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TunnelIPC.swift"; sourceTree = "<group>"; };
 		B0C2894D03F9A5DA1551D50A /* CaptureDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CaptureDatabase.swift"; sourceTree = "<group>"; };
 		E9225C6AF27B39284CC8F187 /* CompressionHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CompressionHelper.swift"; sourceTree = "<group>"; };
 		261BA7A32D75DCDCD2C8FDD4 /* CurlExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CurlExporter.swift"; sourceTree = "<group>"; };
@@ -319,6 +322,7 @@
 			children = (
 				BC44A35B134082B3BFC102C1 /* CapturedFlow.swift */,
 				C5F15CE00097F67C395FFC9E /* ProxySettings.swift */,
+				55DF0580755B8A3A866D2C27 /* TunnelIPC.swift */,
 			);
 			path = "Models";
 			sourceTree = "<group>";
@@ -491,6 +495,7 @@
 				A9F5725EB6B3847235AC436D /* CertificateAuthority.swift */,
 				9A0C6E041CE2B3900043D81B /* CapturedFlow.swift */,
 				1C1861ED3680A1FE2152794D /* ProxySettings.swift */,
+				0017AE06FB3061B2641CCEB7 /* TunnelIPC.swift */,
 				8803549402E83E77C51B2C83 /* CaptureDatabase.swift */,
 				334DB1645FC374DAA86DE31E /* CompressionHelper.swift */,
 				78E9F1CA70987AF103877B51 /* CurlExporter.swift */,
@@ -529,6 +534,7 @@
 				62B27BDDC5C1082976C11989 /* CertificateAuthority.swift */,
 				1B620463BBA982B094A5245A /* CapturedFlow.swift */,
 				6D18AFA097E48E4B342023F5 /* ProxySettings.swift */,
+				CC7943DEBF7D8D9EC523561A /* TunnelIPC.swift */,
 				D2EE18E1A1BC139BB1DD22DF /* CaptureDatabase.swift */,
 				71E741E4CAFEEC319482CE09 /* CompressionHelper.swift */,
 				2CB08C18C3A6E2C25A838807 /* CurlExporter.swift */,

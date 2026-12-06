@@ -4,49 +4,66 @@ import NetworkExtension
 /// iOS `NEPacketTunnelProvider` that configures system-wide HTTP/HTTPS proxy settings
 /// pointing to our local in-extension `MITMProxyServer` (`127.0.0.1:9090`).
 ///
-/// Key details:
+/// Key iOS networking details:
 /// - `tunnelRemoteAddress` uses a private non-loopback address (`10.8.0.1`) so iOS never
 ///   adds a physical-interface route that interferes with `127.0.0.1` loopback connections.
-/// - `ipv4Settings` has no default route (`includedRoutes = []`), so non-HTTP/UDP traffic
-///   continues directly over the device's normal Wi-Fi/Cellular interface.
+/// - `ipv4Settings.includedRoutes` MUST contain at least one route (here a dummy RFC 2544
+///   subnet `198.18.0.0/16`) so iOS activates the tunnel's `NEProxySettings` system-wide
+///   without hijacking real internet non-HTTP/UDP traffic into `packetFlow`.
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var proxyServer: MITMProxyServer?
+    private var recorder: FlowRecorder?
     private var activeSessionId: String?
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
-        // Hydrate CA materials passed via providerConfiguration if App Group container didn't share them
+        var settings = ProxySettings.load()
+
+        // Hydrate CA materials & ProxySettings passed via providerConfiguration
+        // (guarantees consistent CA and settings even if App Group isn't shared under custom re-signing)
         if let proto = protocolConfiguration as? NETunnelProviderProtocol,
            let config = proto.providerConfiguration {
             CertificateAuthority.shared.importSharedMaterialsIfNeeded(from: config)
+            if let settingsData = config["pulse_proxy_settings"] as? Data,
+               let decoded = try? JSONDecoder().decode(ProxySettings.self, from: settingsData) {
+                settings = decoded
+                settings.save()
+            }
         }
 
         // Ensure Root CA exists before accepting HTTPS connections
         _ = try? CertificateAuthority.shared.ensureRootCA()
 
         // Create a fresh CaptureSession for this capture run
-        var settings = ProxySettings.load()
         let session = CaptureDatabase.shared.createSession()
         settings.activeSessionId = session.id
         settings.save()
         self.activeSessionId = session.id
 
+        let flowRecorder = FlowRecorder(sessionId: session.id, initialSettings: settings)
+        self.recorder = flowRecorder
+
         // Start local HTTP/HTTPS MITM proxy server
-        let server = MITMProxyServer(port: AppConfig.proxyPort, sessionId: session.id)
+        let server = MITMProxyServer(port: AppConfig.proxyPort, recorder: flowRecorder)
         do {
             try server.start()
             self.proxyServer = server
         } catch {
+            flowRecorder.setProxyListening(false, error: error.localizedDescription)
             CaptureDatabase.shared.endSession(id: session.id)
             completionHandler(error)
             return
         }
 
-        // Use private non-loopback remote address so 127.0.0.1 loopback stays strictly on lo0
+        // Configure tunnel network settings
         let networkSettings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "10.8.0.1")
         networkSettings.mtu = 1500
 
+        // Non-empty dummy RFC 2544 route activates NEProxySettings on iOS 16/17/18
+        // while keeping general internet TCP/UDP traffic on the native Wi-Fi/Cellular interface.
         let ipv4 = NEIPv4Settings(addresses: ["10.8.0.2"], subnetMasks: ["255.255.255.0"])
-        ipv4.includedRoutes = []
+        ipv4.includedRoutes = [
+            NEIPv4Route(destinationAddress: "198.18.0.0", subnetMask: "255.255.0.0")
+        ]
         networkSettings.ipv4Settings = ipv4
 
         let proxySettings = NEProxySettings()
@@ -78,6 +95,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         proxyServer?.stop()
         proxyServer = nil
+        recorder = nil
 
         if let sessionId = activeSessionId {
             CaptureDatabase.shared.endSession(id: sessionId)
@@ -93,6 +111,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
-        completionHandler?(messageData)
+        guard let completionHandler else { return }
+        guard let req = try? JSONDecoder().decode(TunnelIPCRequest.self, from: messageData) else {
+            completionHandler(nil)
+            return
+        }
+
+        switch req.action {
+        case .sync:
+            let since = req.sinceSeq ?? 0
+            let response = recorder?.buildSyncResponse(sinceSeq: since)
+                ?? TunnelIPCResponse(diagnostics: TunnelDiagnostics(), latestSeq: 0, flows: [])
+            let encoded = try? JSONEncoder().encode(response)
+            completionHandler(encoded)
+
+        case .updateSettings:
+            if let newSettings = req.settings {
+                recorder?.updateSettings(newSettings)
+            }
+            let response = recorder?.buildSyncResponse(sinceSeq: req.sinceSeq ?? 0)
+                ?? TunnelIPCResponse(diagnostics: TunnelDiagnostics(), latestSeq: 0, flows: [])
+            let encoded = try? JSONEncoder().encode(response)
+            completionHandler(encoded)
+        }
     }
 }

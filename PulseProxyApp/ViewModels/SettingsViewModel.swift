@@ -40,6 +40,7 @@ final class SettingsViewModel: ObservableObject {
 
     func saveSettings() {
         settings.save()
+        VPNManager.shared.pushSettingsToTunnel(settings)
     }
 
     func ensureRootCA() {

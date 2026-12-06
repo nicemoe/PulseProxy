@@ -92,16 +92,18 @@ struct CaptureHomeView: View {
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
                 }
-                .onChange(of: vpnManager.status) { _, _ in
+                .onChange(of: vpnManager.status) { _, newStatus in
+                    viewModel.updateSyncLoop(isRunning: newStatus == .connected)
                     viewModel.reload()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         viewModel.refreshCATrustStatus()
-                        viewModel.reload()
+                        Task { await viewModel.syncFromTunnelNow() }
                     }
                 }
                 .refreshable {
+                    await viewModel.syncFromTunnelNow()
                     viewModel.reload()
                     viewModel.refreshCATrustStatus()
                 }
@@ -172,6 +174,7 @@ struct CaptureHomeView: View {
                 Text(vpnManager.lastError ?? "")
             }
             .onAppear {
+                viewModel.updateSyncLoop(isRunning: vpnManager.isRunning)
                 viewModel.reload()
                 viewModel.refreshCATrustStatus()
             }
@@ -204,9 +207,16 @@ struct CaptureHomeView: View {
                     if vpnManager.isRunning, let start = vpnManager.connectedDate {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                            Text("本地代理 127.0.0.1:\(AppConfig.proxyPort) · 已运行 \(formatElapsed(elapsed))")
+                            let connText = vpnManager.diagnostics.map { " · 已接管 \($0.acceptedConnections) 连接" } ?? ""
+                            Text("127.0.0.1:\(AppConfig.proxyPort)\(connText) · \(formatElapsed(elapsed))")
                                 .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary)
+                        }
+                        if let proxyErr = vpnManager.diagnostics?.lastError {
+                            Text(proxyErr)
+                                .font(.caption2)
+                                .foregroundStyle(.red)
+                                .lineLimit(2)
                         }
                     } else {
                         Text("本机 HTTP / HTTPS 流量抓取、搜索与重放")

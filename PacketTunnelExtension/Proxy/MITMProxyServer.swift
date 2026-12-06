@@ -38,14 +38,14 @@ private final class ActiveObjectRegistry: @unchecked Sendable {
 ///     decrypted HTTP/1.1 requests & responses bidirectionally with upstream TLS.
 final class MITMProxyServer: @unchecked Sendable {
     private let port: UInt16
-    private let recorder: FlowRecorder
+    let recorder: FlowRecorder
     private let queue = DispatchQueue(label: "com.pulseproxy.proxy.server", attributes: .concurrent)
     private let registry = ActiveObjectRegistry()
     private var listener: NWListener?
 
-    init(port: UInt16 = AppConfig.proxyPort, sessionId: String) {
+    init(port: UInt16 = AppConfig.proxyPort, recorder: FlowRecorder) {
         self.port = port
-        self.recorder = FlowRecorder(sessionId: sessionId)
+        self.recorder = recorder
     }
 
     func start() throws {
@@ -61,7 +61,18 @@ final class MITMProxyServer: @unchecked Sendable {
         listener.newConnectionHandler = { [weak self] connection in
             self?.handleClientConnection(connection)
         }
-        listener.stateUpdateHandler = { _ in }
+        listener.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .ready:
+                self?.recorder.setProxyListening(true)
+            case .failed(let err):
+                self?.recorder.setProxyListening(false, error: "代理监听失败: \(err.localizedDescription)")
+            case .cancelled:
+                self?.recorder.setProxyListening(false)
+            default:
+                break
+            }
+        }
         listener.start(queue: queue)
         self.listener = listener
     }
@@ -69,10 +80,12 @@ final class MITMProxyServer: @unchecked Sendable {
     func stop() {
         listener?.cancel()
         listener = nil
+        recorder.setProxyListening(false)
         registry.releaseAll()
     }
 
     private func handleClientConnection(_ client: NWConnection) {
+        recorder.incrementAcceptedConnections()
         let handler = ProxyConnectionHandler(
             client: client,
             recorder: recorder,
@@ -202,7 +215,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
 
     private func handleConnect(_ head: HTTPRequestHead) {
         let (host, port) = HTTPParser.parseAuthority(head.target, defaultPort: 443)
-        let settings = ProxySettings.load()
+        let settings = recorder.activeSettings()
 
         if settings.shouldBypassMITM(host: host) {
             startPassthroughTunnel(host: host, port: port, reason: nil)
@@ -523,7 +536,7 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
         self.registry = registry
         self.clientBuffer = initialClientData
         self.onHandshakeFailure = onHandshakeFailure
-        self.maxBodyBytes = ProxySettings.load().maxStoredBodyBytes
+        self.maxBodyBytes = recorder.activeSettings().maxStoredBodyBytes
     }
 
     func start() {

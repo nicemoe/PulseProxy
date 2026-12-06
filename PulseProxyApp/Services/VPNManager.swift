@@ -8,6 +8,7 @@ final class VPNManager: ObservableObject {
 
     @Published private(set) var status: NEVPNStatus = .disconnected
     @Published private(set) var connectedDate: Date?
+    @Published private(set) var diagnostics: TunnelDiagnostics?
     @Published var lastError: String?
 
     private var manager: NETunnelProviderManager?
@@ -44,6 +45,9 @@ final class VPNManager: ObservableObject {
             Task { @MainActor in
                 self.status = connection.status
                 self.connectedDate = connection.connectedDate
+                if connection.status != .connected {
+                    self.diagnostics = nil
+                }
             }
         }
         Task { await loadOrCreateManager() }
@@ -64,8 +68,7 @@ final class VPNManager: ObservableObject {
                 self.connectedDate = existing.connection.connectedDate
             }
         } catch {
-            // In iOS Simulator, NetworkExtension preferences are unavailable — fail silently here
-            // and only surface a friendly message if the user taps Start.
+            // Unavailable in Simulator; handled gracefully when user taps Start.
         }
     }
 
@@ -80,15 +83,13 @@ final class VPNManager: ObservableObject {
     func start() async {
         lastError = nil
         do {
-            // Ensure Root CA is generated before starting tunnel
             _ = try CertificateAuthority.shared.ensureRootCA()
 
             let tunnelManager = try await ensureConfiguredManager()
-            // Sync latest CA materials & tunnel bundle identifier before starting
             if let proto = tunnelManager.protocolConfiguration as? NETunnelProviderProtocol {
                 proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
                 proto.serverAddress = "10.8.0.1"
-                proto.providerConfiguration = CertificateAuthority.shared.exportSharedMaterials()
+                proto.providerConfiguration = buildProviderConfiguration()
                 tunnelManager.protocolConfiguration = proto
             }
             tunnelManager.isEnabled = true
@@ -111,6 +112,55 @@ final class VPNManager: ObservableObject {
         lastError = nil
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .disconnected
+        diagnostics = nil
+    }
+
+    // MARK: - XPC Sync with Running PacketTunnelExtension
+
+    func syncWithTunnel(sinceSeq: Int64) async -> TunnelIPCResponse? {
+        guard isRunning,
+              let session = manager?.connection as? NETunnelProviderSession else {
+            return nil
+        }
+
+        let request = TunnelIPCRequest(action: .sync, sinceSeq: sinceSeq)
+        guard let payload = try? JSONEncoder().encode(request) else { return nil }
+
+        let responseData: Data? = await withCheckedContinuation { continuation in
+            do {
+                try session.sendProviderMessage(payload) { data in
+                    continuation.resume(returning: data)
+                }
+            } catch {
+                continuation.resume(returning: nil)
+            }
+        }
+
+        guard let responseData,
+              let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: responseData) else {
+            return nil
+        }
+
+        self.diagnostics = decoded.diagnostics
+        return decoded
+    }
+
+    func pushSettingsToTunnel(_ settings: ProxySettings) {
+        guard isRunning,
+              let session = manager?.connection as? NETunnelProviderSession else {
+            return
+        }
+        let request = TunnelIPCRequest(action: .updateSettings, settings: settings)
+        guard let payload = try? JSONEncoder().encode(request) else { return }
+        try? session.sendProviderMessage(payload, responseHandler: nil)
+    }
+
+    private func buildProviderConfiguration() -> [String: Any] {
+        var config = CertificateAuthority.shared.exportSharedMaterials()
+        if let settingsData = try? JSONEncoder().encode(ProxySettings.load()) {
+            config["pulse_proxy_settings"] = settingsData
+        }
+        return config
     }
 
     private func ensureConfiguredManager() async throws -> NETunnelProviderManager {
@@ -128,7 +178,7 @@ final class VPNManager: ObservableObject {
         proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
         proto.serverAddress = "10.8.0.1"
         proto.disconnectOnSleep = false
-        proto.providerConfiguration = CertificateAuthority.shared.exportSharedMaterials()
+        proto.providerConfiguration = buildProviderConfiguration()
 
         newManager.protocolConfiguration = proto
         newManager.localizedDescription = "\(AppConfig.appName) 本地抓包代理"
