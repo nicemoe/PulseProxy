@@ -12,7 +12,7 @@ struct ReplayRequestDraft: Equatable {
         url: String = "https://httpbin.org/get",
         headers: [HTTPHeaderField] = [
             HTTPHeaderField(name: "Accept", value: "application/json"),
-            HTTPHeaderField(name: "User-Agent", value: "PulseProxy/1.0")
+            HTTPHeaderField(name: "User-Agent", value: "Hound/1.0")
         ],
         bodyText: String = "",
         parentFlowId: String? = nil

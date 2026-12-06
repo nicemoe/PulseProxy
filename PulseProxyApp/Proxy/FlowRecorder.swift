@@ -65,9 +65,9 @@ final class FlowRecorder: @unchecked Sendable {
             if trusted {
                 summary = isAutoBypassed(host: host)
                     ? "该 App 只信任自己的证书（SSL Pinning），已自动直通，后续请求不再解密"
-                    : "该 App 只信任自己的证书（SSL Pinning），拒绝了 Pulse 的证书"
+                    : "该 App 只信任自己的证书（SSL Pinning），拒绝了 \(AppConfig.appName) 的证书"
             } else {
-                summary = "Pulse 根证书尚未被信任：请到 设置 → 通用 → 关于本机 → 证书信任设置 中开启"
+                summary = "\(AppConfig.appName) 根证书尚未被信任：请到 设置 → 通用 → 关于本机 → 证书信任设置 中开启"
             }
         }
         return "\(summary)\n技术细节：\(detail)"

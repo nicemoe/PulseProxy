@@ -72,10 +72,10 @@ final class LocalCertServer: @unchecked Sendable {
             let html = """
             <!doctype html>
             <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>Pulse CA 证书安装</title>
-            <style>body{font-family:-apple-system,sans-serif;padding:32px;background:#f8fafc;color:#0f172a;text-align:center}
-            a{display:inline-block;margin-top:20px;padding:12px 24px;background:#2563eb;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}</style>
-            </head><body><h2>Pulse 本地根证书</h2><p>点击下方按钮下载并安装 HTTPS 抓包描述文件。</p>
+            <title>Hound CA 证书安装</title>
+            <style>body{font-family:-apple-system,sans-serif;padding:32px;background:#f8fafc;color:#2e3545;text-align:center}
+            a{display:inline-block;margin-top:20px;padding:12px 24px;background:#3b6ef5;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}</style>
+            </head><body><h2>Hound 本地根证书</h2><p>点击下方按钮下载并安装 HTTPS 抓包描述文件。</p>
             <a href="/pulse-ca.mobileconfig">安装描述文件</a></body></html>
             """
             self.send(status: "200 OK", contentType: "text/html; charset=utf-8", filename: nil, body: Data(html.utf8), on: conn)

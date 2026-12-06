@@ -114,7 +114,7 @@ struct CaptureHomeView: View {
                         .padding(.bottom, 14)
                 }
             }
-            .navigationTitle("Pulse")
+            .navigationTitle(AppConfig.appName)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
