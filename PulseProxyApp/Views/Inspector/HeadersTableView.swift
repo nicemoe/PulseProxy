@@ -14,7 +14,7 @@ struct HeadersTableView: View {
                     .foregroundStyle(PulseTheme.inkTertiary)
                     .padding(.vertical, 11)
             } else {
-                PulseGroup {
+                VStack(spacing: 0) {
                     ForEach(Array(headers.enumerated()), id: \.element.id) { index, header in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(header.name)
@@ -27,7 +27,6 @@ struct HeadersTableView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .contentShape(Rectangle())
                         .onLongPressGesture {
@@ -36,7 +35,7 @@ struct HeadersTableView: View {
                         }
 
                         if index < headers.count - 1 {
-                            PulseDivider(leadingInset: 14)
+                            PulseDivider()
                         }
                     }
                 }

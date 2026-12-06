@@ -22,16 +22,15 @@ struct SessionDetailView: View {
 
             List {
                 Section {
-                    PulseGroup(cornerRadius: 14) {
+                    VStack(spacing: 14) {
                         HStack(spacing: 0) {
                             summaryItem("\(session.requestCount)", "请求")
                             summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
                             summaryItem(session.startedAt.formatted(date: .omitted, time: .shortened), "开始")
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
+                        PulseDivider()
                     }
-                    .listRowInsets(EdgeInsets(top: 4, leading: PulseTheme.inset, bottom: 14, trailing: PulseTheme.inset))
+                    .listRowInsets(EdgeInsets(top: 6, leading: PulseTheme.inset, bottom: 8, trailing: PulseTheme.inset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 }
@@ -56,10 +55,7 @@ struct SessionDetailView: View {
                             NavigationLink(value: flow.id) {
                                 FlowRowView(flow: flow)
                             }
-                            .pulseGroupedRow(
-                                isFirst: idx == 0,
-                                isLast: idx == flows.count - 1
-                            )
+                            .pulseCleanRow(isLast: idx == flows.count - 1)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     CaptureDatabase.shared.deleteFlow(id: flow.id)

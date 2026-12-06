@@ -130,7 +130,7 @@ struct CertificateSetupView: View {
             .padding(.top, 10)
             .padding(.bottom, 40)
         }
-        .background(PulseTheme.background)
+        .background(PulseTheme.groupedBackground)
         .navigationTitle("HTTPS 根证书")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

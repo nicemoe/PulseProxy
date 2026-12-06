@@ -25,7 +25,7 @@ struct BypassRulesView: View {
                             .onSubmit { addHost() }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 11)
-                            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(PulseTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                         PulsePrimaryButton(title: "添加") {
                             addHost()
@@ -117,7 +117,7 @@ struct BypassRulesView: View {
             .padding(.top, 12)
             .padding(.bottom, 36)
         }
-        .background(PulseTheme.background)
+        .background(PulseTheme.groupedBackground)
         .navigationTitle("直通域名")
         .navigationBarTitleDisplayMode(.inline)
     }

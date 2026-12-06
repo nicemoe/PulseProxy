@@ -47,18 +47,16 @@ struct FilterSheetView: View {
                     }
 
                     PulseSection(title: "其他") {
-                        PulseGroup {
+                        VStack(spacing: 0) {
                             Toggle("仅 HTTPS", isOn: $query.httpsOnly)
                                 .foregroundStyle(PulseTheme.ink)
                                 .tint(PulseTheme.live)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                            PulseDivider(leadingInset: 14)
+                                .padding(.vertical, 9)
+                            PulseDivider()
                             Toggle("仅重放请求", isOn: $query.replayedOnly)
                                 .foregroundStyle(PulseTheme.ink)
                                 .tint(PulseTheme.live)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, 9)
                         }
                     }
 

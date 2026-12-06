@@ -128,10 +128,7 @@ struct HistoryHomeView: View {
                         NavigationLink(value: flow.id) {
                             FlowRowView(flow: flow, matchContext: viewModel.matchContext(for: flow))
                         }
-                        .pulseGroupedRow(
-                            isFirst: idx == 0,
-                            isLast: idx == viewModel.searchResults.count - 1
-                        )
+                        .pulseCleanRow(isLast: idx == viewModel.searchResults.count - 1)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 viewModel.deleteFlow(flow)
@@ -165,10 +162,7 @@ struct HistoryHomeView: View {
                             NavigationLink(value: session) {
                                 SessionRowView(session: session, compactTitle: group.compact)
                             }
-                            .pulseGroupedRow(
-                                isFirst: idx == 0,
-                                isLast: idx == group.items.count - 1
-                            )
+                            .pulseCleanRow(isLast: idx == group.items.count - 1)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     viewModel.deleteSession(session)

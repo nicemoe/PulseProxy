@@ -163,7 +163,7 @@ struct SettingsHomeView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 36)
             }
-            .background(PulseTheme.background)
+            .background(PulseTheme.groupedBackground)
             .navigationTitle("设置")
             .onAppear {
                 viewModel.refresh()

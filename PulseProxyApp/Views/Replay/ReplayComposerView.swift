@@ -88,7 +88,7 @@ struct ReplayComposerView: View {
     // MARK: - Unified Method + URL Composer
 
     private var urlComposerCard: some View {
-        PulseGroup(cornerRadius: 14) {
+        PulseGroup(cornerRadius: 14, backgroundColor: PulseTheme.surface) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Menu {
@@ -230,35 +230,24 @@ struct ReplayComposerView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
                 } else {
-                    PulseGroup(cornerRadius: 14) {
+                    VStack(spacing: 0) {
                         ForEach($draft.headers) { $header in
                             let isLast = header.id == draft.headers.last?.id
                             headerRow($header)
                             if !isLast {
-                                PulseDivider(leadingInset: 44)
+                                PulseDivider(leadingInset: 30)
                             }
                         }
                     }
                 }
 
-                Button {
+                PulseLinkButton(title: "添加请求头", systemImage: "plus") {
                     draft.headers.append(HTTPHeaderField(name: "", value: ""))
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("添加请求头")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .foregroundStyle(PulseTheme.accent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .padding(.top, 4)
             }
             .padding(.horizontal, PulseTheme.inset)
-            .padding(.top, 16)
+            .padding(.top, 10)
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -304,7 +293,6 @@ struct ReplayComposerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("删除请求头")
         }
-        .padding(.horizontal, 14)
         .padding(.vertical, 11)
     }
 
@@ -376,7 +364,7 @@ struct ReplayComposerView: View {
             if let flow = resultFlow {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        PulseGroup(cornerRadius: 14) {
+                        VStack(spacing: 14) {
                             HStack(spacing: 0) {
                                 responseMetric(
                                     value: flow.statusCode.map(String.init) ?? "ERR",
@@ -389,8 +377,7 @@ struct ReplayComposerView: View {
                                 responseMetric(value: flow.formattedDuration, label: "耗时", color: PulseTheme.ink)
                                 responseMetric(value: flow.formattedResponseSize, label: "大小", color: PulseTheme.ink)
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
+                            PulseDivider()
                         }
 
                         if let err = flow.errorMessage {

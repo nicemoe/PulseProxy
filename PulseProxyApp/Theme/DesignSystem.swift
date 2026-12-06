@@ -47,16 +47,28 @@ enum PulseTheme {
         dark:  (0.42, 0.45, 0.52, 1.0)  // #6B7485
     )
 
-    /// Whisper-light cool neutral surface for groups, panels, inputs, and code blocks.
+    /// Whisper-light cool neutral surface for inputs, code blocks, and inactive chips.
     static let surface = dynamic(
         light: (0.965, 0.970, 0.980, 1.0), // #F6F7FA
         dark:  (0.110, 0.122, 0.149, 1.0)  // #1C1F26
     )
 
-    /// Crisp page background.
+    /// Crisp pure white page canvas for content & list screens.
     static let background = dynamic(
-        light: (1.00, 1.00, 1.00, 1.0), // #FFFFFF
-        dark:  (0.067, 0.075, 0.094, 1.0) // #111318
+        light: (1.00, 1.00, 1.00, 1.0),    // #FFFFFF
+        dark:  (0.067, 0.075, 0.094, 1.0)  // #111318
+    )
+
+    /// Whisper-light canvas for Settings screens (paired with crisp white `card` groups).
+    static let groupedBackground = dynamic(
+        light: (0.969, 0.973, 0.982, 1.0), // #F7F8FA
+        dark:  (0.067, 0.075, 0.094, 1.0)  // #111318
+    )
+
+    /// Crisp elevated surface inside `groupedBackground` (pure white in light mode).
+    static let card = dynamic(
+        light: (1.00, 1.00, 1.00, 1.0),    // #FFFFFF
+        dark:  (0.118, 0.129, 0.157, 1.0)  // #1E2128
     )
 
     /// Delicate cool hairline divider.
@@ -179,9 +191,11 @@ struct PulseDivider: View {
     }
 }
 
-/// Whisper-light tonal rounded container for settings groups, control panels, and composer blocks.
+/// Clean rounded container: pure white on `groupedBackground` by default (Settings),
+/// or soft `surface` when explicitly requested (inputs / code containers).
 struct PulseGroup<Content: View>: View {
     var cornerRadius: CGFloat = 14
+    var backgroundColor: Color = PulseTheme.card
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -190,7 +204,7 @@ struct PulseGroup<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            PulseTheme.surface,
+            backgroundColor,
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         )
     }
@@ -212,21 +226,20 @@ struct PulseKeyValueRow: View {
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
     }
 }
 
-/// Key/value rows inside a soft tonal group separated by hairlines.
+/// Open key/value rows on pure white, separated by delicate hairlines.
 struct PulseKeyValueList: View {
     let pairs: [(String, String)]
 
     var body: some View {
-        PulseGroup {
+        VStack(spacing: 0) {
             ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
                 PulseKeyValueRow(label: pair.0, value: pair.1)
                 if index < pairs.count - 1 {
-                    PulseDivider(leadingInset: 14)
+                    PulseDivider()
                 }
             }
         }
@@ -418,11 +431,22 @@ extension View {
             .background(PulseTheme.background)
     }
 
-    /// Standard list row (plain).
-    func pulseListRow(vertical: CGFloat = 10) -> some View {
+    /// Clean inset hairline row on pure white (no heavy card box around list items).
+    func pulseCleanRow(isLast: Bool = false, vertical: CGFloat = 11) -> some View {
         self
             .listRowInsets(EdgeInsets(top: vertical, leading: PulseTheme.inset, bottom: vertical, trailing: PulseTheme.inset))
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                PulseTheme.background
+                    .overlay(alignment: .bottom) {
+                        if !isLast {
+                            Rectangle()
+                                .fill(PulseTheme.hairline)
+                                .frame(height: 0.5)
+                                .padding(.horizontal, PulseTheme.inset)
+                        }
+                    }
+            )
     }
 
     /// Tonal rounded-14 grouped row inside a virtualized List, matching `PulseGroup` visually
