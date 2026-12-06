@@ -276,10 +276,10 @@ private struct SessionRowView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(displayTitle)
-                        .font(.body.weight(.medium))
+                        .font(.system(size: 15.5, weight: .medium))
                         .foregroundStyle(PulseTheme.ink)
                         .monospacedDigit()
                         .lineLimit(1)
@@ -291,7 +291,7 @@ private struct SessionRowView: View {
                 }
 
                 Text(session.sampleHosts.isEmpty ? "无请求" : session.sampleHosts.joined(separator: " · "))
-                    .font(.caption)
+                    .font(.system(size: 13))
                     .foregroundStyle(PulseTheme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -299,15 +299,15 @@ private struct SessionRowView: View {
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: 4) {
                 Text("\(session.requestCount)")
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 15, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(PulseTheme.ink)
                 Text([durationText, ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file)]
                         .compactMap { $0 }
                         .joined(separator: " · "))
-                    .font(.caption2)
+                    .font(.system(size: 11.5))
                     .monospacedDigit()
                     .foregroundStyle(PulseTheme.inkTertiary)
             }

@@ -111,10 +111,10 @@ struct MethodBadge: View {
     var body: some View {
         let color = PulseTheme.methodColor(method)
         Text(method.uppercased())
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
             .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
+            .padding(.horizontal, 5.5)
+            .padding(.vertical, 2)
             .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }
@@ -126,7 +126,7 @@ struct StatusBadge: View {
     var body: some View {
         let isError = errorMessage != nil && code == nil
         Text(code.map(String.init) ?? (isError ? "ERR" : "···"))
-            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
             .foregroundStyle(PulseTheme.statusColor(code, hasError: isError))
     }
 }
