@@ -12,23 +12,23 @@ struct FlowRowView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             // Line 1: Method + Status + Host + Timing
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 MethodBadge(method: flow.method)
                 StatusBadge(code: flow.statusCode, errorMessage: flow.errorMessage)
 
-                if flow.isHTTPS {
-                    Image(systemName: flow.isDecrypted ? "lock.open.fill" : "lock.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(flow.isDecrypted ? Color.green : Color.secondary)
-                }
-
                 Text(flow.host)
-                    .font(.system(.subheadline, design: .default).weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+
+                if flow.isHTTPS && !flow.isDecrypted {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
 
                 Spacer(minLength: 4)
 
@@ -37,13 +37,14 @@ struct FlowRowView: View {
                         .controlSize(.mini)
                 } else {
                     Text(flow.formattedDuration)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }
 
-            // Line 2: Path + Metadata pills
-            HStack(spacing: 6) {
+            // Line 2: Path + quiet metadata
+            HStack(spacing: 8) {
                 Text(flow.displayPath)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -53,18 +54,24 @@ struct FlowRowView: View {
                 Spacer(minLength: 6)
 
                 if flow.isReplayed {
-                    TagPill(text: "重放", color: PulseTheme.accent)
+                    Text("重放")
+                        .font(.caption2)
+                        .foregroundStyle(PulseTheme.accent)
                 }
                 if let ct = flow.shortContentType {
-                    TagPill(text: ct)
+                    Text(ct)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
                 if flow.responseBodySize > 0 {
                     Text(flow.formattedResponseSize)
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.caption2)
+                        .monospacedDigit()
                         .foregroundStyle(.tertiary)
                 }
                 Text(Self.timeFormatter.string(from: flow.createdAt))
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.caption2)
+                    .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
 
@@ -72,11 +79,8 @@ struct FlowRowView: View {
             if let matchContext {
                 HStack(spacing: 6) {
                     Text(matchContext.label)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(PulseTheme.accent)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
-                        .background(PulseTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
                     Text(matchContext.snippet)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -90,7 +94,7 @@ struct FlowRowView: View {
                     .lineLimit(1)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
 }

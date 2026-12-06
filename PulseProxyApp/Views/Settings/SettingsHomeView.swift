@@ -16,14 +16,10 @@ struct SettingsHomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("HTTPS 解密") {
+                // MARK: HTTPS
+                Section {
                     Toggle(isOn: $viewModel.settings.enableHTTPSDecryption) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("启用 HTTPS 抓包解密")
-                            Text("通过本机 CA 证书动态签发中间证书查看 HTTPS 明文")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        SettingRowLabel(title: "HTTPS 解密", systemImage: "lock.open")
                     }
                     .onChange(of: viewModel.settings.enableHTTPSDecryption) { _, _ in
                         viewModel.saveSettings()
@@ -32,51 +28,45 @@ struct SettingsHomeView: View {
                     NavigationLink {
                         CertificateSetupView()
                     } label: {
-                        HStack {
-                            Label("根证书安装与信任指引", systemImage: "checkmark.shield")
-                            Spacer()
-                            if viewModel.trustStatus.isTrusted {
-                                Text("已信任")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.green)
-                            } else if viewModel.caInfo != nil {
-                                Text("待信任")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
-                            }
+                        LabeledContent {
+                            Text(certStatusText)
+                                .foregroundStyle(viewModel.trustStatus.isTrusted ? Color.secondary : Color.orange)
+                        } label: {
+                            SettingRowLabel(title: "根证书", systemImage: "checkmark.seal")
                         }
                     }
 
                     NavigationLink {
                         BypassRulesView(viewModel: viewModel)
                     } label: {
-                        HStack {
-                            Label("HTTPS 直通白名单", systemImage: "shield.slash")
-                            Spacer()
-                            Text("\(viewModel.settings.bypassHosts.count) 条")
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                        LabeledContent {
+                            Text("\(viewModel.settings.bypassHosts.count)")
+                                .monospacedDigit()
+                        } label: {
+                            SettingRowLabel(title: "直通域名", systemImage: "arrow.left.arrow.right")
                         }
                     }
+                } header: {
+                    Text("HTTPS")
+                } footer: {
+                    Text("开启后通过本机根证书解密 HTTPS 流量。直通域名只记录连接，不解密内容。")
                 }
 
-                Section("开发调试选项") {
+                // MARK: Debug
+                Section {
                     Toggle(isOn: $viewModel.settings.allowInsecureUpstreamTLS) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("允许上游自签名证书")
-                            Text("联调本地 / 测试环境 HTTPS 服务时忽略证书校验")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        SettingRowLabel(title: "忽略服务器证书错误", systemImage: "exclamationmark.shield")
                     }
                     .onChange(of: viewModel.settings.allowInsecureUpstreamTLS) { _, _ in
                         viewModel.saveSettings()
                     }
 
-                    Picker("单条 Body 最大保存体积", selection: $viewModel.settings.maxStoredBodyBytes) {
+                    Picker(selection: $viewModel.settings.maxStoredBodyBytes) {
                         ForEach(bodyLimitOptions, id: \.bytes) { opt in
                             Text(opt.label).tag(opt.bytes)
                         }
+                    } label: {
+                        SettingRowLabel(title: "Body 保存上限", systemImage: "doc.text")
                     }
                     .onChange(of: viewModel.settings.maxStoredBodyBytes) { _, _ in
                         viewModel.saveSettings()
@@ -85,58 +75,60 @@ struct SettingsHomeView: View {
                     Button {
                         showNewComposer = true
                     } label: {
-                        Label("手动构造 HTTP/HTTPS 请求", systemImage: "paperplane")
+                        SettingRowLabel(title: "构造请求", systemImage: "square.and.pencil")
                     }
+                } header: {
+                    Text("调试")
+                } footer: {
+                    Text("「忽略服务器证书错误」用于联调使用自签名证书的测试环境。")
                 }
 
-                Section("历史存储") {
-                    HStack {
-                        Text("历史会话")
-                        Spacer()
-                        Text("\(viewModel.sessionCount) 个")
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                // MARK: Data
+                Section {
+                    LabeledContent {
+                        Text("\(viewModel.sessionCount)").monospacedDigit()
+                    } label: {
+                        SettingRowLabel(title: "会话", systemImage: "clock")
                     }
-                    HStack {
-                        Text("抓包记录")
-                        Spacer()
-                        Text("\(viewModel.flowCount) 条")
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                    LabeledContent {
+                        Text("\(viewModel.flowCount)").monospacedDigit()
+                    } label: {
+                        SettingRowLabel(title: "请求", systemImage: "list.bullet")
                     }
-                    HStack {
-                        Text("数据库占用")
-                        Spacer()
-                        Text(viewModel.formattedDBSize)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                    LabeledContent {
+                        Text(viewModel.formattedDBSize).monospacedDigit()
+                    } label: {
+                        SettingRowLabel(title: "占用空间", systemImage: "internaldrive")
                     }
 
                     Button(role: .destructive) {
                         showClearConfirm = true
                     } label: {
-                        Label("清空全部历史抓包", systemImage: "trash")
+                        Text("清空全部记录")
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
+                } header: {
+                    Text("数据")
                 }
 
-                Section("关于") {
-                    HStack {
-                        Text("本地代理监听端口")
-                        Spacer()
-                        Text("127.0.0.1:\(AppConfig.proxyPort)")
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                // MARK: About
+                Section {
+                    LabeledContent {
+                        Text("127.0.0.1:\(String(AppConfig.proxyPort))").monospacedDigit()
+                    } label: {
+                        SettingRowLabel(title: "代理端口", systemImage: "network")
                     }
-                    HStack {
-                        Text("版本")
-                        Spacer()
+                    LabeledContent {
                         Text("1.0.0")
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                    } label: {
+                        SettingRowLabel(title: "版本", systemImage: "info.circle")
                     }
+                } header: {
+                    Text("关于")
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(.compact)
             .navigationTitle("设置")
             .onAppear {
                 viewModel.refresh()
@@ -151,12 +143,19 @@ struct SettingsHomeView: View {
                     viewModel.refresh()
                 }
             }
-            .confirmationDialog("确定清空全部历史抓包记录？", isPresented: $showClearConfirm, titleVisibility: .visible) {
-                Button("清空全部数据", role: .destructive) {
+            .confirmationDialog("确定清空全部记录？", isPresented: $showClearConfirm, titleVisibility: .visible) {
+                Button("清空全部记录", role: .destructive) {
                     viewModel.clearAllHistory()
                 }
                 Button("取消", role: .cancel) {}
+            } message: {
+                Text("所有会话与请求将被永久删除。")
             }
         }
+    }
+
+    private var certStatusText: String {
+        if viewModel.trustStatus.isTrusted { return "已信任" }
+        return viewModel.caInfo == nil ? "未生成" : "未信任"
     }
 }

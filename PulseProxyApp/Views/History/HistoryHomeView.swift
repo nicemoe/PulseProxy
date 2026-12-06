@@ -88,12 +88,12 @@ struct HistoryHomeView: View {
                         viewModel.query.scope = scope
                     } label: {
                         Text(scope.rawValue)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(active ? .white : .primary)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(
-                                active ? PulseTheme.accent : PulseTheme.surface,
+                                active ? Color.primary : PulseTheme.surface,
                                 in: Capsule()
                             )
                     }
