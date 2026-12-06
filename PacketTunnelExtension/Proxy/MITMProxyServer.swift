@@ -37,45 +37,80 @@ private final class ActiveObjectRegistry: @unchecked Sendable {
 ///     signed `SecIdentity` for `host` (ALPN `http/1.1`), pipes client TLS bytes into it, and parses
 ///     decrypted HTTP/1.1 requests & responses bidirectionally with upstream TLS.
 final class MITMProxyServer: @unchecked Sendable {
-    private let port: UInt16
+    private let preferredPort: UInt16
     let recorder: FlowRecorder
-    private let queue = DispatchQueue(label: "com.pulseproxy.proxy.server", attributes: .concurrent)
+    private let listenerQueue = DispatchQueue(label: "com.pulseproxy.proxy.listener")
     private let registry = ActiveObjectRegistry()
     private var listener: NWListener?
 
-    init(port: UInt16 = AppConfig.proxyPort, recorder: FlowRecorder) {
-        self.port = port
+    init(preferredPort: UInt16 = AppConfig.proxyPort, recorder: FlowRecorder) {
+        self.preferredPort = preferredPort
         self.recorder = recorder
     }
 
-    func start() throws {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
-            throw NSError(domain: "MITMProxyServer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid proxy port"])
-        }
+    /// Starts the local proxy listener and invokes `completion` once `NWListener` reaches `.ready`,
+    /// automatically falling back to an ephemeral port if `preferredPort` is unavailable.
+    func start(completion: @escaping (Result<UInt16, Error>) -> Void) {
+        let port = NWEndpoint.Port(rawValue: preferredPort) ?? .any
+        startListening(on: port, allowFallback: port != .any, completion: completion)
+    }
 
+    private func startListening(
+        on port: NWEndpoint.Port,
+        allowFallback: Bool,
+        completion: @escaping (Result<UInt16, Error>) -> Void
+    ) {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
 
-        let listener = try NWListener(using: params, on: nwPort)
-        listener.newConnectionHandler = { [weak self] connection in
+        let newListener: NWListener
+        do {
+            newListener = try NWListener(using: params, on: port)
+        } catch {
+            if allowFallback {
+                startListening(on: .any, allowFallback: false, completion: completion)
+            } else {
+                completion(.failure(error))
+            }
+            return
+        }
+
+        var completed = false
+        let finishOnce: (Result<UInt16, Error>) -> Void = { result in
+            guard !completed else { return }
+            completed = true
+            completion(result)
+        }
+
+        newListener.newConnectionHandler = { [weak self] connection in
             self?.handleClientConnection(connection)
         }
-        listener.stateUpdateHandler = { [weak self] state in
+        newListener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
             switch state {
             case .ready:
-                self?.recorder.setProxyListening(true)
+                let bound = newListener.port?.rawValue ?? self.preferredPort
+                self.recorder.setProxyListening(true, port: bound)
+                finishOnce(.success(bound))
             case .waiting(let err):
-                self?.recorder.setProxyListening(false, error: "代理等待中: \(err.localizedDescription)")
+                self.recorder.setProxyListening(false, error: "代理等待中: \(err.localizedDescription)")
             case .failed(let err):
-                self?.recorder.setProxyListening(false, error: "代理监听失败: \(err.localizedDescription)")
+                newListener.cancel()
+                if !completed && allowFallback {
+                    self.startListening(on: .any, allowFallback: false, completion: finishOnce)
+                } else {
+                    self.recorder.setProxyListening(false, error: "代理监听失败: \(err.localizedDescription)")
+                    finishOnce(.failure(err))
+                }
             case .cancelled:
-                self?.recorder.setProxyListening(false)
+                self.recorder.setProxyListening(false)
             default:
                 break
             }
         }
-        listener.start(queue: queue)
-        self.listener = listener
+
+        self.listener = newListener
+        newListener.start(queue: listenerQueue)
     }
 
     func stop() {
@@ -86,10 +121,12 @@ final class MITMProxyServer: @unchecked Sendable {
     }
 
     private func handleClientConnection(_ client: NWConnection) {
+        // Dedicated serial queue per connection eliminates all data races between client & upstream callbacks
+        let connQueue = DispatchQueue(label: "com.pulseproxy.proxy.conn")
         let handler = ProxyConnectionHandler(
             client: client,
             recorder: recorder,
-            queue: queue,
+            queue: connQueue,
             registry: registry
         )
         registry.retain(handler)
@@ -479,9 +516,11 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     return
                 }
                 let loopbackClient = NWConnection(host: .ipv4(.loopback), port: boundPort, using: .tcp)
-                loopbackClient.stateUpdateHandler = { loopState in
+                loopbackClient.stateUpdateHandler = { [weak self] loopState in
+                    guard let self else { return }
                     switch loopState {
                     case .ready:
+                        loopbackClient.stateUpdateHandler = nil
                         let ok = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
                         self.client.send(content: ok, completion: .contentProcessed { sendErr in
                             if sendErr != nil {
@@ -493,6 +532,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                             TCPPipe.connect(self.client, loopbackClient)
                         })
                     case .failed:
+                        loopbackClient.stateUpdateHandler = nil
                         loopbackClient.cancel()
                         ephemeralListener.cancel()
                         self.finish(cancelClient: true)

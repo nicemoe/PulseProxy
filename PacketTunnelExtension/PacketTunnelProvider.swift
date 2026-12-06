@@ -1,17 +1,15 @@
 import Foundation
 import NetworkExtension
 
-/// iOS `NEPacketTunnelProvider` that configures system-wide HTTP/HTTPS proxy settings
-/// pointing to our local in-extension `MITMProxyServer` (`127.0.0.1:9090`).
+/// iOS `NEPacketTunnelProvider` configured in pure HTTP/HTTPS Proxy mode (matching proven
+/// production iOS capture apps like `wanghongenpin/proxypin` and `Lojii/Knot`):
 ///
-/// Critical iOS routing mechanics:
-/// 1. `includedRoutes = [NEIPv4Route.default()]` makes iOS apply `NEProxySettings` globally.
-/// 2. `excludedRoutes` covers all non-loopback IPv4 space (`0.0.0.0`–`126.255.255.255` and
-///    `128.0.0.0`–`255.255.255.255`) while deliberately **skipping `127.0.0.0/8`**, so:
-///    - `127.0.0.1:9090` stays strictly on `lo0` loopback (never diverted to `en0` Wi-Fi!).
-///    - All non-HTTP traffic and outbound proxy upstream sockets bypass `utun` cleanly.
-/// 3. `MITMProxyServer.start()` is invoked *inside* `setTunnelNetworkSettings`'s completion
-///    handler so iOS NECP socket policy is finalized before `NWListener` binds port 9090.
+/// 1. Starts `MITMProxyServer` first and waits until `NWListener` confirms `.ready` (with automatic
+///    ephemeral port fallback if port 9090 is busy), returning the exact `boundPort`.
+/// 2. Configures `NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")` with
+///    `NEIPv4Settings(addresses: ["10.0.0.2"], subnetMasks: ["255.255.255.255"])` and NO
+///    `includedRoutes`/`excludedRoutes` — keeping `127.0.0.1` loopback and all non-HTTP traffic
+///    100% untouched while `NEProxySettings(matchDomains: [""])` routes HTTP/HTTPS to our proxy.
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var proxyServer: MITMProxyServer?
     private var recorder: FlowRecorder?
@@ -43,61 +41,55 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let flowRecorder = FlowRecorder(sessionId: session.id, initialSettings: settings)
         self.recorder = flowRecorder
 
-        // Configure tunnel network settings
-        let networkSettings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "10.8.0.1")
-        networkSettings.mtu = 1500
+        // Step 1: Start local MITM proxy and wait until NWListener is genuinely `.ready`
+        let server = MITMProxyServer(preferredPort: AppConfig.proxyPort, recorder: flowRecorder)
+        self.proxyServer = server
 
-        // Exclude all IPv4 except 127.0.0.0/8 so loopback stays strictly on lo0,
-        // while keeping NEIPv4Route.default() so iOS activates global NEProxySettings.
-        let ipv4 = NEIPv4Settings(addresses: ["10.8.0.2"], subnetMasks: ["255.255.255.0"])
-        ipv4.includedRoutes = [NEIPv4Route.default()]
-        ipv4.excludedRoutes = [
-            NEIPv4Route(destinationAddress: "0.0.0.0", subnetMask: "192.0.0.0"),     // 0.0.0.0/2    (0–63)
-            NEIPv4Route(destinationAddress: "64.0.0.0", subnetMask: "224.0.0.0"),    // 64.0.0.0/3   (64–95)
-            NEIPv4Route(destinationAddress: "96.0.0.0", subnetMask: "240.0.0.0"),    // 96.0.0.0/4   (96–111)
-            NEIPv4Route(destinationAddress: "112.0.0.0", subnetMask: "248.0.0.0"),   // 112.0.0.0/5  (112–119)
-            NEIPv4Route(destinationAddress: "120.0.0.0", subnetMask: "252.0.0.0"),   // 120.0.0.0/6  (120–123)
-            NEIPv4Route(destinationAddress: "124.0.0.0", subnetMask: "254.0.0.0"),   // 124.0.0.0/7  (124–125)
-            NEIPv4Route(destinationAddress: "126.0.0.0", subnetMask: "255.0.0.0"),   // 126.0.0.0/8  (126)
-            // 127.0.0.0/8 intentionally omitted to keep lo0 loopback untouched
-            NEIPv4Route(destinationAddress: "128.0.0.0", subnetMask: "128.0.0.0")    // 128.0.0.0/1  (128–255)
-        ]
-        networkSettings.ipv4Settings = ipv4
-
-        let proxySettings = NEProxySettings()
-        let localProxy = NEProxyServer(address: "127.0.0.1", port: Int(AppConfig.proxyPort))
-        proxySettings.autoProxyConfigurationEnabled = false
-        proxySettings.httpEnabled = true
-        proxySettings.httpServer = localProxy
-        proxySettings.httpsEnabled = true
-        proxySettings.httpsServer = localProxy
-        proxySettings.excludeSimpleHostnames = false
-        proxySettings.matchDomains = [""]
-        proxySettings.exceptionList = ["127.0.0.1", "localhost", "::1"]
-        networkSettings.proxySettings = proxySettings
-
-        setTunnelNetworkSettings(networkSettings) { [weak self] error in
+        server.start { [weak self] result in
             guard let self else {
                 completionHandler(nil)
                 return
             }
-            if let error {
-                CaptureDatabase.shared.endSession(id: session.id)
-                completionHandler(error)
-                return
-            }
-
-            // Start local HTTP/HTTPS MITM proxy AFTER tunnel settings & NECP policies are active
-            let server = MITMProxyServer(port: AppConfig.proxyPort, recorder: flowRecorder)
-            do {
-                try server.start()
-                self.proxyServer = server
-                DarwinNotifier.post(AppConfig.tunnelStatusNotification)
-                completionHandler(nil)
-            } catch {
+            switch result {
+            case .failure(let error):
                 flowRecorder.setProxyListening(false, error: error.localizedDescription)
                 CaptureDatabase.shared.endSession(id: session.id)
                 completionHandler(error)
+
+            case .success(let boundPort):
+                // Step 2: Apply ProxyPin-proven HTTP-proxy-only NEPacketTunnelNetworkSettings
+                let networkSettings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
+                networkSettings.mtu = 1500
+
+                // Single host mask (/32) with NO includedRoutes and NO excludedRoutes:
+                // - Never diverts 127.0.0.1 loopback away from lo0
+                // - Never hijacks non-HTTP/UDP/upstream packets into utun
+                let ipv4 = NEIPv4Settings(addresses: ["10.0.0.2"], subnetMasks: ["255.255.255.255"])
+                networkSettings.ipv4Settings = ipv4
+
+                let proxySettings = NEProxySettings()
+                let localProxy = NEProxyServer(address: "127.0.0.1", port: Int(boundPort))
+                proxySettings.autoProxyConfigurationEnabled = false
+                proxySettings.httpEnabled = true
+                proxySettings.httpServer = localProxy
+                proxySettings.httpsEnabled = true
+                proxySettings.httpsServer = localProxy
+                proxySettings.excludeSimpleHostnames = false
+                proxySettings.matchDomains = [""]
+                proxySettings.exceptionList = ["127.0.0.1", "localhost", "::1"]
+                networkSettings.proxySettings = proxySettings
+
+                self.setTunnelNetworkSettings(networkSettings) { error in
+                    if let error {
+                        self.proxyServer?.stop()
+                        self.proxyServer = nil
+                        CaptureDatabase.shared.endSession(id: session.id)
+                        completionHandler(error)
+                        return
+                    }
+                    DarwinNotifier.post(AppConfig.tunnelStatusNotification)
+                    completionHandler(nil)
+                }
             }
         }
     }

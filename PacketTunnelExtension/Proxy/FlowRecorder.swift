@@ -17,6 +17,7 @@ final class FlowRecorder: @unchecked Sendable {
     private let maxBufferedFlows = 200
 
     private var proxyListening = false
+    private var activeProxyPort: UInt16 = AppConfig.proxyPort
     private var acceptedConnections = 0
     private var recordedFlows = 0
     private var decryptedHTTPSCount = 0
@@ -42,9 +43,10 @@ final class FlowRecorder: @unchecked Sendable {
         settings.save()
     }
 
-    func setProxyListening(_ listening: Bool, error: String? = nil) {
+    func setProxyListening(_ listening: Bool, port: UInt16? = nil, error: String? = nil) {
         lock.lock()
         proxyListening = listening
+        if let port { activeProxyPort = port }
         if let error { lastError = error }
         lock.unlock()
     }
@@ -102,7 +104,7 @@ final class FlowRecorder: @unchecked Sendable {
         let diag = TunnelDiagnostics(
             sessionId: sessionId,
             proxyListening: proxyListening,
-            proxyPort: AppConfig.proxyPort,
+            proxyPort: activeProxyPort,
             acceptedConnections: acceptedConnections,
             recordedFlows: recordedFlows,
             decryptedHTTPSCount: decryptedHTTPSCount,

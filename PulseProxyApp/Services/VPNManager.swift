@@ -11,6 +11,7 @@ final class VPNManager: ObservableObject {
     @Published private(set) var connectedDate: Date?
     @Published private(set) var diagnostics: TunnelDiagnostics?
     @Published private(set) var systemProxySummary: String = ""
+    @Published private(set) var activeProxyPort: UInt16 = AppConfig.proxyPort
     @Published private(set) var lastSyncError: String?
     @Published var lastError: String?
 
@@ -101,7 +102,7 @@ final class VPNManager: ObservableObject {
             let tunnelManager = try await ensureConfiguredManager()
             if let proto = tunnelManager.protocolConfiguration as? NETunnelProviderProtocol {
                 proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
-                proto.serverAddress = "10.8.0.1"
+                proto.serverAddress = "127.0.0.1"
                 proto.providerConfiguration = buildProviderConfiguration()
                 tunnelManager.protocolConfiguration = proto
             }
@@ -146,11 +147,17 @@ final class VPNManager: ObservableObject {
             ?? (raw["HTTPSPort"] as? Int)
 
         if (httpOn || httpsOn), let host, let port {
+            if host == "127.0.0.1", let u16 = UInt16(exactly: port) {
+                activeProxyPort = u16
+            }
             systemProxySummary = "系统代理: \(host):\(port)"
         } else if let scoped = raw["__SCOPED__"] as? [String: Any],
                   let utunEntry = scoped.first(where: { $0.key.hasPrefix("utun") })?.value as? [String: Any],
                   let uHost = (utunEntry["HTTPProxy"] as? String) ?? (utunEntry["HTTPSProxy"] as? String),
                   let uPort = (utunEntry["HTTPPort"] as? Int) ?? (utunEntry["HTTPSPort"] as? Int) {
+            if uHost == "127.0.0.1", let u16 = UInt16(exactly: uPort) {
+                activeProxyPort = u16
+            }
             systemProxySummary = "隧道代理: \(uHost):\(uPort)"
         } else {
             systemProxySummary = "系统代理: 未生效"
@@ -163,9 +170,9 @@ final class VPNManager: ObservableObject {
         guard isRunning else { return nil }
         refreshSystemProxySummary()
 
-        // 1. Primary: Direct loopback HTTP call to MITMProxyServer (`127.0.0.1:9090/__pulse__/sync`)
-        // Bypasses App Group restrictions and NEVPN XPC quirks completely.
-        if let url = URL(string: "http://127.0.0.1:\(AppConfig.proxyPort)/__pulse__/sync?since=\(sinceSeq)") {
+        // 1. Primary: Direct loopback HTTP call to MITMProxyServer (`127.0.0.1:<port>/__pulse__/sync`)
+        let syncPort = activeProxyPort
+        if let url = URL(string: "http://127.0.0.1:\(syncPort)/__pulse__/sync?since=\(sinceSeq)") {
             let config = URLSessionConfiguration.ephemeral
             config.connectionProxyDictionary = [:]
             config.timeoutIntervalForRequest = 2.5
@@ -185,7 +192,7 @@ final class VPNManager: ObservableObject {
                     self.lastSyncError = "本地代理响应异常 (HTTP \(code))"
                 }
             } catch {
-                self.lastSyncError = "无法连接 127.0.0.1:\(AppConfig.proxyPort) (\(error.localizedDescription))"
+                self.lastSyncError = "无法连接 127.0.0.1:\(syncPort) (\(error.localizedDescription))"
             }
         }
 
@@ -216,7 +223,7 @@ final class VPNManager: ObservableObject {
         guard isRunning else { return }
 
         // Direct loopback HTTP push
-        if let url = URL(string: "http://127.0.0.1:\(AppConfig.proxyPort)/__pulse__/settings"),
+        if let url = URL(string: "http://127.0.0.1:\(activeProxyPort)/__pulse__/settings"),
            let body = try? JSONEncoder().encode(settings) {
             Task.detached {
                 let config = URLSessionConfiguration.ephemeral
@@ -260,7 +267,7 @@ final class VPNManager: ObservableObject {
         let newManager = NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
-        proto.serverAddress = "10.8.0.1"
+        proto.serverAddress = "127.0.0.1"
         proto.disconnectOnSleep = false
         proto.providerConfiguration = buildProviderConfiguration()
 
