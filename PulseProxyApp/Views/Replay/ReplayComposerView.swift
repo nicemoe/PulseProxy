@@ -15,8 +15,8 @@ struct ReplayComposerView: View {
     private let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
     enum EditorTab: String, CaseIterable, Identifiable {
-        case headers = "Headers"
-        case body = "Body"
+        case headers = "请求头"
+        case body = "请求体"
         case response = "响应"
 
         var id: String { rawValue }
@@ -27,29 +27,48 @@ struct ReplayComposerView: View {
         self.onCompleted = onCompleted
     }
 
+    private var canSend: Bool {
+        !isSending && !draft.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
-                requestBar
+            VStack(spacing: 0) {
+                urlComposerCard
                     .padding(.horizontal, PulseTheme.inset)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
                     .padding(.bottom, 14)
 
-                switch activeTab {
-                case .headers:
-                    headersEditor
-                case .body:
-                    bodyEditor
-                case .response:
-                    responsePreview
+                if let errorBanner {
+                    PulseNotice(systemImage: "exclamationmark.triangle", text: errorBanner, tint: .red)
+                        .padding(.horizontal, PulseTheme.inset)
+                        .padding(.bottom, 12)
                 }
+
+                tabBar
+
+                Group {
+                    switch activeTab {
+                    case .headers:
+                        headersEditor
+                    case .body:
+                        bodyEditor
+                    case .response:
+                        responsePreview
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .background(PulseTheme.background)
-            .navigationTitle("重放")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomActionBar
+            }
+            .navigationTitle("重放请求")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
+                        .foregroundStyle(.secondary)
                 }
                 if let resultFlow {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -58,6 +77,7 @@ struct ReplayComposerView: View {
                             dismiss()
                         }
                         .fontWeight(.semibold)
+                        .foregroundStyle(PulseTheme.accent)
                     }
                 }
             }
@@ -65,169 +85,312 @@ struct ReplayComposerView: View {
         }
     }
 
-    // MARK: - Request bar
+    // MARK: - Unified Method + URL Composer
 
-    private var requestBar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(methods, id: \.self) { m in
-                        Button(m) { draft.method = m }
+    private var urlComposerCard: some View {
+        PulseGroup(cornerRadius: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(methods, id: \.self) { m in
+                            Button {
+                                draft.method = m
+                            } label: {
+                                HStack {
+                                    Text(m)
+                                    if draft.method == m {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(draft.method.uppercased())
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundStyle(PulseTheme.methodColor(draft.method))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            PulseTheme.methodColor(draft.method).opacity(0.12),
+                            in: Capsule()
+                        )
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        MethodBadge(method: draft.method)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
+
+                    Spacer(minLength: 0)
+
+                    if !draft.url.isEmpty {
+                        Button {
+                            draft.url = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空地址")
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 11)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
-                TextField("https://api.example.com/v1", text: $draft.url)
+                TextField("https://api.example.com/v1", text: $draft.url, axis: .vertical)
                     .font(.system(size: 14, design: .monospaced))
+                    .lineLimit(1...4)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .pulseInput()
             }
+            .padding(14)
+        }
+    }
 
-            HStack(spacing: 12) {
-                Toggle(isOn: $saveToHistory) {
-                    Text("保存到历史")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .tint(Color.green)
-                .fixedSize()
+    // MARK: - Underline Tab Bar
 
-                Spacer(minLength: 0)
-
-                PulsePrimaryButton(title: isSending ? "发送中" : "发送", isLoading: isSending) {
-                    sendRequest()
-                }
-                .disabled(isSending || draft.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-
-            if let errorBanner {
-                Text(errorBanner)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-
-            HStack(spacing: 6) {
+    private var tabBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
                 ForEach(EditorTab.allCases) { tab in
-                    PulseChip(title: tabLabel(tab), active: activeTab == tab) {
-                        activeTab = tab
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    private func tabLabel(_ tab: EditorTab) -> String {
-        switch tab {
-        case .headers: return "Headers \(draft.headers.filter(\.isEnabled).count)"
-        case .body: return "Body"
-        case .response:
-            if let code = resultFlow?.statusCode { return "响应 \(code)" }
-            return "响应"
-        }
-    }
-
-    // MARK: - Headers
-
-    private var headersEditor: some View {
-        List {
-            ForEach($draft.headers) { $header in
-                HStack(spacing: 12) {
+                    let active = activeTab == tab
                     Button {
-                        header.isEnabled.toggle()
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            activeTab = tab
+                        }
                     } label: {
-                        Image(systemName: header.isEnabled ? "checkmark.circle.fill" : "circle")
-                            .font(.body)
-                            .foregroundStyle(header.isEnabled ? Color.primary : Color.secondary)
+                        VStack(spacing: 9) {
+                            HStack(spacing: 5) {
+                                Text(tab.rawValue)
+                                    .font(.subheadline.weight(active ? .semibold : .regular))
+                                    .foregroundStyle(active ? .primary : .secondary)
+
+                                if let badge = tabBadge(tab) {
+                                    Text(badge)
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(tabBadgeColor(tab, active: active))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(
+                                            tabBadgeColor(tab, active: active).opacity(0.12),
+                                            in: Capsule()
+                                        )
+                                }
+                            }
+                            Rectangle()
+                                .fill(active ? Color.primary : Color.clear)
+                                .frame(height: 1.5)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("Name", text: $header.name)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField("Value", text: $header.value)
-                            .font(.system(size: 14, design: .monospaced))
-                            .foregroundStyle(header.isEnabled ? Color.primary : Color.secondary)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
                 }
-                .pulseListRow()
             }
-            .onDelete { offsets in
-                draft.headers.remove(atOffsets: offsets)
-            }
+            .padding(.horizontal, PulseTheme.inset)
 
-            PulseLinkButton(title: "添加 Header", systemImage: "plus") {
-                draft.headers.append(HTTPHeaderField(name: "", value: ""))
-            }
-            .pulseListRow(vertical: 14)
-            .listRowSeparator(.hidden)
+            PulseDivider()
         }
-        .pulseListStyle()
     }
 
-    // MARK: - Body
+    private func tabBadge(_ tab: EditorTab) -> String? {
+        switch tab {
+        case .headers:
+            let count = draft.headers.filter(\.isEnabled).count
+            return count > 0 ? "\(count)" : nil
+        case .body:
+            return draft.bodyText.isEmpty ? nil : "•"
+        case .response:
+            if let code = resultFlow?.statusCode { return "\(code)" }
+            if resultFlow?.errorMessage != nil { return "ERR" }
+            return nil
+        }
+    }
+
+    private func tabBadgeColor(_ tab: EditorTab, active: Bool) -> Color {
+        if tab == .response, let flow = resultFlow {
+            return PulseTheme.statusColor(flow.statusCode, hasError: flow.errorMessage != nil && flow.statusCode == nil)
+        }
+        return active ? .primary : .secondary
+    }
+
+    // MARK: - Headers Tab
+
+    private var headersEditor: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if draft.headers.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("暂无请求头")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text("点击下方按钮添加自定义 Header")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                } else {
+                    PulseGroup(cornerRadius: 14) {
+                        ForEach($draft.headers) { $header in
+                            let isLast = header.id == draft.headers.last?.id
+                            headerRow($header)
+                            if !isLast {
+                                PulseDivider(leadingInset: 44)
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    draft.headers.append(HTTPHeaderField(name: "", value: ""))
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("添加请求头")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .foregroundStyle(PulseTheme.accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, PulseTheme.inset)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func headerRow(_ header: Binding<HTTPHeaderField>) -> some View {
+        let enabled = header.wrappedValue.isEnabled
+        let id = header.wrappedValue.id
+
+        return HStack(alignment: .center, spacing: 12) {
+            Button {
+                header.wrappedValue.isEnabled.toggle()
+            } label: {
+                Image(systemName: enabled ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(enabled ? PulseTheme.live : Color(.tertiaryLabel))
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Header 名称", text: header.name)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(enabled ? .secondary : .tertiary)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                TextField("值", text: header.value)
+                    .font(.system(size: 14, design: .monospaced))
+                    .foregroundStyle(enabled ? .primary : .tertiary)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+
+            Button {
+                draft.headers.removeAll { $0.id == id }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("删除请求头")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+
+    // MARK: - Body Tab
 
     private var bodyEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 20) {
-                PulseSectionHeader(title: "请求体")
-                PulseLinkButton(title: "格式化") {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                let bytes = draft.bodyText.utf8.count
+                Text(bytes > 0 ? "正文 · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))" : "正文")
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 0)
+
+                PulseLinkButton(title: "格式化 JSON") {
                     if let formatted = JSONFormatter.prettyPrint(draft.bodyText) {
                         draft.bodyText = formatted
                         errorBanner = nil
                     } else {
-                        errorBanner = "不是合法的 JSON"
+                        errorBanner = "当前请求体不是合法的 JSON"
                     }
                 }
                 .disabled(draft.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                PulseLinkButton(title: "清空", color: .secondary) {
-                    draft.bodyText = ""
+
+                if !draft.bodyText.isEmpty {
+                    PulseLinkButton(title: "清空", color: .secondary) {
+                        draft.bodyText = ""
+                    }
                 }
             }
 
-            TextEditor(text: $draft.bodyText)
-                .font(.system(size: 13, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .scrollContentBackground(.hidden)
-                .pulseBlock(padding: 10)
+            if ["GET", "HEAD"].contains(draft.method.uppercased()) {
+                Text("\(draft.method.uppercased()) 请求发送时会忽略请求体，可切换为 POST / PUT")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $draft.bodyText)
+                    .font(.system(size: 13, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .scrollContentBackground(.hidden)
+                    .padding(10)
+
+                if draft.bodyText.isEmpty {
+                    Text("输入 JSON、表单或纯文本请求体…")
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 18)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(.horizontal, PulseTheme.inset)
+        .padding(.top, 14)
         .padding(.bottom, 16)
     }
 
-    // MARK: - Response
+    // MARK: - Response Tab
 
     private var responsePreview: some View {
         Group {
             if let flow = resultFlow {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        HStack(alignment: .firstTextBaseline, spacing: 28) {
-                            PulseMetric(
-                                value: flow.statusCode.map(String.init) ?? "ERR",
-                                label: flow.statusText ?? "状态",
-                                color: PulseTheme.statusColor(flow.statusCode, hasError: flow.errorMessage != nil && flow.statusCode == nil)
-                            )
-                            PulseMetric(value: flow.formattedDuration, label: "耗时")
-                            PulseMetric(value: flow.formattedResponseSize, label: "大小")
-                            Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 20) {
+                        PulseGroup(cornerRadius: 14) {
+                            HStack(spacing: 0) {
+                                responseMetric(
+                                    value: flow.statusCode.map(String.init) ?? "ERR",
+                                    label: flow.statusText ?? "状态",
+                                    color: PulseTheme.statusColor(
+                                        flow.statusCode,
+                                        hasError: flow.errorMessage != nil && flow.statusCode == nil
+                                    )
+                                )
+                                responseMetric(value: flow.formattedDuration, label: "耗时", color: .primary)
+                                responseMetric(value: flow.formattedResponseSize, label: "大小", color: .primary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
                         }
 
                         if let err = flow.errorMessage {
@@ -238,20 +401,84 @@ struct ReplayComposerView: View {
                         HeadersTableView(title: "响应头", headers: flow.responseHeaders)
                     }
                     .padding(.horizontal, PulseTheme.inset)
-                    .padding(.top, 4)
-                    .padding(.bottom, 40)
+                    .padding(.top, 16)
+                    .padding(.bottom, 28)
                 }
             } else {
-                VStack(spacing: 8) {
-                    Text("尚未发送")
-                        .font(.headline)
-                    Text("修改参数后点「发送」，结果显示在这里")
-                        .font(.subheadline)
+                VStack(spacing: 12) {
+                    Image(systemName: "paperplane")
+                        .font(.system(size: 24, weight: .light))
                         .foregroundStyle(.secondary)
+                        .frame(width: 52, height: 52)
+                        .background(PulseTheme.surface, in: Circle())
+
+                    Text("尚未发送请求")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+
+                    Text("调整方法、地址或参数后，点击下方「发送请求」")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
+                .padding(.horizontal, 32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    private func responseMetric(value: String, label: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Sticky Bottom Action Bar
+
+    private var bottomActionBar: some View {
+        VStack(spacing: 0) {
+            PulseDivider()
+            HStack(spacing: 12) {
+                Button {
+                    saveToHistory.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: saveToHistory ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16))
+                            .foregroundStyle(saveToHistory ? PulseTheme.live : .secondary)
+                        Text("存入历史")
+                            .font(.subheadline)
+                            .foregroundStyle(saveToHistory ? .primary : .secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 8)
+
+                PulsePrimaryButton(
+                    title: isSending ? "发送中" : "发送请求",
+                    systemImage: "paperplane.fill",
+                    isLoading: isSending
+                ) {
+                    sendRequest()
+                }
+                .disabled(!canSend)
+                .opacity(canSend ? 1 : 0.45)
+            }
+            .padding(.horizontal, PulseTheme.inset)
+            .padding(.vertical, 12)
+        }
+        .background(PulseTheme.background)
     }
 
     // MARK: - Execution

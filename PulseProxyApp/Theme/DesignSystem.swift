@@ -12,9 +12,10 @@ import SwiftUI
 
 enum PulseTheme {
     static let accent = Color(red: 0.15, green: 0.39, blue: 0.92)
+    static let live = Color(red: 0.08, green: 0.68, blue: 0.44)
     static let surface = Color(.secondarySystemBackground)
     static let background = Color(.systemBackground)
-    static let hairline = Color(.separator).opacity(0.5)
+    static let hairline = Color(.separator).opacity(0.45)
     static let inset: CGFloat = 20
 
     static func methodColor(_ method: String) -> Color {
@@ -115,10 +116,30 @@ struct PulseSection<Content: View>: View {
 }
 
 struct PulseDivider: View {
+    var leadingInset: CGFloat = 0
+
     var body: some View {
         Rectangle()
             .fill(PulseTheme.hairline)
             .frame(height: 0.5)
+            .padding(.leading, leadingInset)
+    }
+}
+
+/// Whisper-light tonal rounded container for settings groups, control panels, and composer blocks.
+struct PulseGroup<Content: View>: View {
+    var cornerRadius: CGFloat = 14
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            PulseTheme.surface,
+            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        )
     }
 }
 
@@ -201,9 +222,12 @@ struct PulseLinkButton: View {
     }
 }
 
-/// Solid monochrome capsule for the single primary action on a screen (e.g. Send).
+/// Solid capsule for the primary action on a screen (e.g. Send / Start).
 struct PulsePrimaryButton: View {
     let title: String
+    var systemImage: String? = nil
+    var fill: Color = .primary
+    var foreground: Color = Color(.systemBackground)
     var isLoading: Bool = false
     let action: () -> Void
 
@@ -212,16 +236,19 @@ struct PulsePrimaryButton: View {
             HStack(spacing: 6) {
                 if isLoading {
                     ProgressView()
-                        .tint(Color(.systemBackground))
+                        .tint(foreground)
                         .controlSize(.mini)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .semibold))
                 }
                 Text(title)
                     .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(Color(.systemBackground))
+            .foregroundStyle(foreground)
             .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .background(Color.primary, in: Capsule())
+            .padding(.vertical, 9)
+            .background(fill, in: Capsule())
         }
         .buttonStyle(.plain)
     }

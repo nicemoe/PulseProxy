@@ -281,7 +281,7 @@ private struct SessionRowView: View {
                         .lineLimit(1)
                     if session.isActive {
                         Circle()
-                            .fill(Color.green)
+                            .fill(PulseTheme.live)
                             .frame(width: 6, height: 6)
                     }
                 }

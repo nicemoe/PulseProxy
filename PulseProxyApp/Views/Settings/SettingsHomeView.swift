@@ -13,119 +13,157 @@ struct SettingsHomeView: View {
         ("4 MB", 4_194_304)
     ]
 
+    private var currentBodyLimitLabel: String {
+        bodyLimitOptions.first(where: { $0.bytes == viewModel.settings.maxStoredBodyBytes })?.label
+            ?? ByteCountFormatter.string(fromByteCount: Int64(viewModel.settings.maxStoredBodyBytes), countStyle: .file)
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                // MARK: HTTPS
-                Section {
-                    Toggle(isOn: $viewModel.settings.enableHTTPSDecryption) {
-                        SettingRowLabel(title: "HTTPS 解密", systemImage: "lock.open")
-                    }
-                    .tint(Color.green)
-                    .pulseListRow(vertical: 8)
-                    .onChange(of: viewModel.settings.enableHTTPSDecryption) { _, _ in
-                        viewModel.saveSettings()
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    certificateBanner
 
-                    NavigationLink {
-                        CertificateSetupView()
-                    } label: {
-                        LabeledContent {
-                            Text(certStatusText)
-                                .foregroundStyle(viewModel.trustStatus.isTrusted ? Color.secondary : Color.orange)
-                        } label: {
-                            SettingRowLabel(title: "根证书", systemImage: "checkmark.seal")
+                    // MARK: Capture & HTTPS
+                    settingsSection(
+                        title: "抓包与解密",
+                        footer: "开启 HTTPS 解密后通过本机根证书解析加密流量；直通域名仅记录连接，不解密内容。忽略证书错误适合联调自签名测试环境。"
+                    ) {
+                        PulseGroup {
+                            toggleRow(
+                                icon: "lock.open",
+                                title: "HTTPS 解密",
+                                isOn: $viewModel.settings.enableHTTPSDecryption
+                            )
+
+                            PulseDivider(leadingInset: 50)
+
+                            NavigationLink {
+                                BypassRulesView(viewModel: viewModel)
+                            } label: {
+                                navigationRow(
+                                    icon: "arrow.left.arrow.right",
+                                    title: "直通域名",
+                                    trailing: "\(viewModel.settings.bypassHosts.count)"
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            PulseDivider(leadingInset: 50)
+
+                            toggleRow(
+                                icon: "exclamationmark.shield",
+                                title: "忽略服务器证书错误",
+                                isOn: $viewModel.settings.allowInsecureUpstreamTLS
+                            )
+
+                            PulseDivider(leadingInset: 50)
+
+                            Menu {
+                                ForEach(bodyLimitOptions, id: \.bytes) { opt in
+                                    Button {
+                                        viewModel.settings.maxStoredBodyBytes = opt.bytes
+                                        viewModel.saveSettings()
+                                    } label: {
+                                        HStack {
+                                            Text(opt.label)
+                                            if viewModel.settings.maxStoredBodyBytes == opt.bytes {
+                                                Image(systemName: "checkmark")
+                                            }
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    rowIcon("doc.text")
+                                    Text("Body 保存上限")
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    HStack(spacing: 4) {
+                                        Text(currentBodyLimitLabel)
+                                            .font(.subheadline)
+                                            .monospacedDigit()
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .pulseListRow()
 
-                    NavigationLink {
-                        BypassRulesView(viewModel: viewModel)
-                    } label: {
-                        LabeledContent {
-                            Text("\(viewModel.settings.bypassHosts.count)").monospacedDigit()
-                        } label: {
-                            SettingRowLabel(title: "直通域名", systemImage: "arrow.left.arrow.right")
+                    // MARK: Tools
+                    settingsSection(title: "工具") {
+                        PulseGroup {
+                            Button {
+                                showNewComposer = true
+                            } label: {
+                                navigationRow(
+                                    icon: "paperplane",
+                                    title: "构造并发送请求",
+                                    trailing: nil
+                                )
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .pulseListRow()
-                } header: {
-                    PulseSectionHeader(title: "HTTPS")
-                } footer: {
-                    footer("开启后通过本机根证书解密 HTTPS 流量。直通域名只记录连接，不解密内容。")
-                }
 
-                // MARK: Debug
-                Section {
-                    Toggle(isOn: $viewModel.settings.allowInsecureUpstreamTLS) {
-                        SettingRowLabel(title: "忽略服务器证书错误", systemImage: "exclamationmark.shield")
-                    }
-                    .tint(Color.green)
-                    .pulseListRow(vertical: 8)
-                    .onChange(of: viewModel.settings.allowInsecureUpstreamTLS) { _, _ in
-                        viewModel.saveSettings()
-                    }
+                    // MARK: Storage & Data
+                    settingsSection(title: "本地数据") {
+                        PulseGroup {
+                            HStack(spacing: 0) {
+                                dataMetric(value: "\(viewModel.sessionCount)", label: "会话")
+                                dataMetric(value: "\(viewModel.flowCount)", label: "请求")
+                                dataMetric(value: viewModel.formattedDBSize, label: "占用空间")
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
 
-                    Picker(selection: $viewModel.settings.maxStoredBodyBytes) {
-                        ForEach(bodyLimitOptions, id: \.bytes) { opt in
-                            Text(opt.label).tag(opt.bytes)
-                        }
-                    } label: {
-                        SettingRowLabel(title: "Body 保存上限", systemImage: "doc.text")
-                    }
-                    .tint(Color.secondary)
-                    .pulseListRow(vertical: 8)
-                    .onChange(of: viewModel.settings.maxStoredBodyBytes) { _, _ in
-                        viewModel.saveSettings()
-                    }
+                            PulseDivider(leadingInset: 16)
 
-                    Button {
-                        showNewComposer = true
-                    } label: {
-                        HStack {
-                            SettingRowLabel(title: "构造请求", systemImage: "square.and.pencil")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                            Button {
+                                showClearConfirm = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 14, weight: .medium))
+                                    Text("清空全部历史记录")
+                                        .font(.subheadline.weight(.medium))
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .pulseListRow()
-                } header: {
-                    PulseSectionHeader(title: "调试")
-                } footer: {
-                    footer("「忽略服务器证书错误」用于联调使用自签名证书的测试环境。")
-                }
 
-                // MARK: Data
-                Section {
-                    valueRow("会话", "clock", "\(viewModel.sessionCount)")
-                    valueRow("请求", "list.bullet", "\(viewModel.flowCount)")
-                    valueRow("占用空间", "internaldrive", viewModel.formattedDBSize)
-
-                    Button {
-                        showClearConfirm = true
-                    } label: {
-                        Text("清空全部记录")
-                            .font(.body)
-                            .foregroundStyle(.red)
+                    // MARK: About
+                    settingsSection(title: "关于") {
+                        PulseGroup {
+                            infoRow(
+                                icon: "network",
+                                title: "本地代理",
+                                value: "127.0.0.1:\(String(AppConfig.proxyPort))",
+                                monospaced: true
+                            )
+                            PulseDivider(leadingInset: 50)
+                            infoRow(icon: "info.circle", title: "版本", value: "1.0.0")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .pulseListRow()
-                } header: {
-                    PulseSectionHeader(title: "数据")
                 }
-
-                // MARK: About
-                Section {
-                    valueRow("代理端口", "network", "127.0.0.1:\(String(AppConfig.proxyPort))")
-                    valueRow("版本", "info.circle", "1.0.0")
-                } header: {
-                    PulseSectionHeader(title: "关于")
-                }
+                .padding(.horizontal, PulseTheme.inset)
+                .padding(.top, 8)
+                .padding(.bottom, 36)
             }
-            .pulseListStyle()
+            .background(PulseTheme.background)
             .navigationTitle("设置")
             .onAppear {
                 viewModel.refresh()
@@ -151,28 +189,162 @@ struct SettingsHomeView: View {
         }
     }
 
+    // MARK: - Hero Certificate Row
+
+    private var certificateBanner: some View {
+        let trusted = viewModel.trustStatus.isTrusted
+        let tint: Color = trusted ? PulseTheme.live : .orange
+
+        return NavigationLink {
+            CertificateSetupView()
+        } label: {
+            PulseGroup(cornerRadius: 16) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(tint.opacity(0.12))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("HTTPS 根证书")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(trusted ? "系统已完全信任，可解密 HTTPS" : "尚未信任，轻点按步骤配置")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(certStatusText)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(tint.opacity(0.12), in: Capsule())
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private var certStatusText: String {
         if viewModel.trustStatus.isTrusted { return "已信任" }
         return viewModel.caInfo == nil ? "未生成" : "未信任"
     }
 
-    private func valueRow(_ title: String, _ icon: String, _ value: String) -> some View {
-        LabeledContent {
-            Text(value)
-                .monospacedDigit()
+    // MARK: - Section & Row Helpers
+
+    private func settingsSection<Content: View>(
+        title: String,
+        footer: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
-        } label: {
-            SettingRowLabel(title: title, systemImage: icon)
+                .padding(.horizontal, 4)
+
+            content()
+
+            if let footer {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 2)
+            }
         }
-        .pulseListRow()
     }
 
-    private func footer(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote)
+    private func rowIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 15, weight: .regular))
             .foregroundStyle(.secondary)
-            .padding(.top, 2)
-            .padding(.bottom, 8)
-            .listRowSeparator(.hidden)
+            .frame(width: 24, alignment: .center)
+    }
+
+    private func toggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            rowIcon(icon)
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(PulseTheme.live)
+                .onChange(of: isOn.wrappedValue) { _, _ in
+                    viewModel.saveSettings()
+                }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func navigationRow(icon: String, title: String, trailing: String?) -> some View {
+        HStack(spacing: 12) {
+            rowIcon(icon)
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+
+    private func infoRow(icon: String, title: String, value: String, monospaced: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            rowIcon(icon)
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(monospaced ? .system(size: 14, design: .monospaced) : .subheadline)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+    }
+
+    private func dataMetric(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
