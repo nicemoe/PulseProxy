@@ -1,3 +1,4 @@
+import CFNetwork
 import Combine
 import Foundation
 import NetworkExtension
@@ -9,6 +10,8 @@ final class VPNManager: ObservableObject {
     @Published private(set) var status: NEVPNStatus = .disconnected
     @Published private(set) var connectedDate: Date?
     @Published private(set) var diagnostics: TunnelDiagnostics?
+    @Published private(set) var systemProxySummary: String = ""
+    @Published private(set) var lastSyncError: String?
     @Published var lastError: String?
 
     private var manager: NETunnelProviderManager?
@@ -43,13 +46,18 @@ final class VPNManager: ObservableObject {
             guard let self,
                   let connection = notification.object as? NEVPNConnection else { return }
             Task { @MainActor in
+                if let current = self.manager?.connection, current !== connection {
+                    return
+                }
                 self.status = connection.status
                 self.connectedDate = connection.connectedDate
+                self.refreshSystemProxySummary()
                 if self.manager == nil {
                     await self.loadOrCreateManager()
                 }
                 if connection.status != .connected {
                     self.diagnostics = nil
+                    self.lastSyncError = nil
                 }
             }
         }
@@ -69,6 +77,7 @@ final class VPNManager: ObservableObject {
                 self.manager = existing
                 self.status = existing.connection.status
                 self.connectedDate = existing.connection.connectedDate
+                self.refreshSystemProxySummary()
             }
         } catch {
             // Unavailable in Simulator; handled gracefully when user taps Start.
@@ -85,6 +94,7 @@ final class VPNManager: ObservableObject {
 
     func start() async {
         lastError = nil
+        lastSyncError = nil
         do {
             _ = try CertificateAuthority.shared.ensureRootCA()
 
@@ -102,6 +112,7 @@ final class VPNManager: ObservableObject {
             try tunnelManager.connection.startVPNTunnel()
             self.status = tunnelManager.connection.status
             self.connectedDate = tunnelManager.connection.connectedDate
+            self.refreshSystemProxySummary()
         } catch {
             #if targetEnvironment(simulator)
             lastError = "iOS 模拟器不支持启动 NetworkExtension 抓包通道，请在真机运行，或使用下方「生成示例流量 / 发送测试请求」体验界面、搜索与重放功能。"
@@ -113,49 +124,119 @@ final class VPNManager: ObservableObject {
 
     func stop() {
         lastError = nil
+        lastSyncError = nil
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .disconnected
         diagnostics = nil
+        refreshSystemProxySummary()
     }
 
-    // MARK: - XPC Sync with Running PacketTunnelExtension
+    // MARK: - System Proxy Inspection
+
+    func refreshSystemProxySummary() {
+        guard let raw = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] else {
+            systemProxySummary = "系统代理: 未知"
+            return
+        }
+        let httpOn = (raw[kCFNetworkProxiesHTTPEnable as String] as? Int) == 1
+        let httpsOn = (raw["HTTPSEnable"] as? Int) == 1
+        let host = (raw[kCFNetworkProxiesHTTPProxy as String] as? String)
+            ?? (raw["HTTPSProxy"] as? String)
+        let port = (raw[kCFNetworkProxiesHTTPPort as String] as? Int)
+            ?? (raw["HTTPSPort"] as? Int)
+
+        if (httpOn || httpsOn), let host, let port {
+            systemProxySummary = "系统代理: \(host):\(port)"
+        } else if let scoped = raw["__SCOPED__"] as? [String: Any],
+                  let utunEntry = scoped.first(where: { $0.key.hasPrefix("utun") })?.value as? [String: Any],
+                  let uHost = (utunEntry["HTTPProxy"] as? String) ?? (utunEntry["HTTPSProxy"] as? String),
+                  let uPort = (utunEntry["HTTPPort"] as? Int) ?? (utunEntry["HTTPSPort"] as? Int) {
+            systemProxySummary = "隧道代理: \(uHost):\(uPort)"
+        } else {
+            systemProxySummary = "系统代理: 未生效"
+        }
+    }
+
+    // MARK: - Direct Loopback HTTP Sync (Primary) + XPC Fallback
 
     func syncWithTunnel(sinceSeq: Int64) async -> TunnelIPCResponse? {
-        guard isRunning,
-              let session = manager?.connection as? NETunnelProviderSession else {
-            return nil
-        }
+        guard isRunning else { return nil }
+        refreshSystemProxySummary()
 
-        let request = TunnelIPCRequest(action: .sync, sinceSeq: sinceSeq)
-        guard let payload = try? JSONEncoder().encode(request) else { return nil }
+        // 1. Primary: Direct loopback HTTP call to MITMProxyServer (`127.0.0.1:9090/__pulse__/sync`)
+        // Bypasses App Group restrictions and NEVPN XPC quirks completely.
+        if let url = URL(string: "http://127.0.0.1:\(AppConfig.proxyPort)/__pulse__/sync?since=\(sinceSeq)") {
+            let config = URLSessionConfiguration.ephemeral
+            config.connectionProxyDictionary = [:]
+            config.timeoutIntervalForRequest = 2.5
+            config.timeoutIntervalForResource = 3.0
+            let session = URLSession(configuration: config)
+            defer { session.finishTasksAndInvalidate() }
 
-        let responseData: Data? = await withCheckedContinuation { continuation in
             do {
-                try session.sendProviderMessage(payload) { data in
-                    continuation.resume(returning: data)
+                let (data, response) = try await session.data(from: url)
+                if let http = response as? HTTPURLResponse, http.statusCode == 200,
+                   let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: data) {
+                    self.diagnostics = decoded.diagnostics
+                    self.lastSyncError = nil
+                    return decoded
+                } else {
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                    self.lastSyncError = "本地代理响应异常 (HTTP \(code))"
                 }
             } catch {
-                continuation.resume(returning: nil)
+                self.lastSyncError = "无法连接 127.0.0.1:\(AppConfig.proxyPort) (\(error.localizedDescription))"
             }
         }
 
-        guard let responseData,
-              let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: responseData) else {
-            return nil
+        // 2. Fallback: NETunnelProviderSession XPC message
+        if let session = manager?.connection as? NETunnelProviderSession,
+           let payload = try? JSONEncoder().encode(TunnelIPCRequest(action: .sync, sinceSeq: sinceSeq)) {
+            let responseData: Data? = await withCheckedContinuation { continuation in
+                do {
+                    try session.sendProviderMessage(payload) { data in
+                        continuation.resume(returning: data)
+                    }
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+            if let responseData,
+               let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: responseData) {
+                self.diagnostics = decoded.diagnostics
+                self.lastSyncError = nil
+                return decoded
+            }
         }
 
-        self.diagnostics = decoded.diagnostics
-        return decoded
+        return nil
     }
 
     func pushSettingsToTunnel(_ settings: ProxySettings) {
-        guard isRunning,
-              let session = manager?.connection as? NETunnelProviderSession else {
-            return
+        guard isRunning else { return }
+
+        // Direct loopback HTTP push
+        if let url = URL(string: "http://127.0.0.1:\(AppConfig.proxyPort)/__pulse__/settings"),
+           let body = try? JSONEncoder().encode(settings) {
+            Task.detached {
+                let config = URLSessionConfiguration.ephemeral
+                config.connectionProxyDictionary = [:]
+                config.timeoutIntervalForRequest = 2.0
+                let session = URLSession(configuration: config)
+                defer { session.finishTasksAndInvalidate() }
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.httpBody = body
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                _ = try? await session.data(for: req)
+            }
         }
-        let request = TunnelIPCRequest(action: .updateSettings, settings: settings)
-        guard let payload = try? JSONEncoder().encode(request) else { return }
-        try? session.sendProviderMessage(payload, responseHandler: nil)
+
+        // Also send over XPC if available
+        if let session = manager?.connection as? NETunnelProviderSession,
+           let payload = try? JSONEncoder().encode(TunnelIPCRequest(action: .updateSettings, settings: settings)) {
+            try? session.sendProviderMessage(payload, responseHandler: nil)
+        }
     }
 
     private func buildProviderConfiguration() -> [String: Any] {

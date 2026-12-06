@@ -55,9 +55,8 @@ final class MITMProxyServer: @unchecked Sendable {
 
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: nwPort)
 
-        let listener = try NWListener(using: params)
+        let listener = try NWListener(using: params, on: nwPort)
         listener.newConnectionHandler = { [weak self] connection in
             self?.handleClientConnection(connection)
         }
@@ -65,6 +64,8 @@ final class MITMProxyServer: @unchecked Sendable {
             switch state {
             case .ready:
                 self?.recorder.setProxyListening(true)
+            case .waiting(let err):
+                self?.recorder.setProxyListening(false, error: "代理等待中: \(err.localizedDescription)")
             case .failed(let err):
                 self?.recorder.setProxyListening(false, error: "代理监听失败: \(err.localizedDescription)")
             case .cancelled:
@@ -85,7 +86,6 @@ final class MITMProxyServer: @unchecked Sendable {
     }
 
     private func handleClientConnection(_ client: NWConnection) {
-        recorder.incrementAcceptedConnections()
         let handler = ProxyConnectionHandler(
             client: client,
             recorder: recorder,
@@ -145,9 +145,13 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             if let data, !data.isEmpty {
                 self.initialBuffer.append(data)
                 if let reqHead = HTTPParser.parseRequestHead(from: self.initialBuffer) {
-                    if reqHead.method == "CONNECT" {
+                    if reqHead.target.hasPrefix("/__pulse__/") {
+                        self.handleInternalControlRequest(head: reqHead)
+                    } else if reqHead.method == "CONNECT" {
+                        self.recorder.incrementAcceptedConnections()
                         self.handleConnect(reqHead)
                     } else {
+                        self.recorder.incrementAcceptedConnections()
                         self.handlePlainHTTP(firstHead: reqHead, initialBuffer: self.initialBuffer)
                     }
                     return
@@ -163,6 +167,74 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             }
             self.readInitialRequestHead()
         }
+    }
+
+    // MARK: - Internal Local Control Endpoint (Main App <-> Extension Sync over 127.0.0.1)
+
+    private func handleInternalControlRequest(head: HTTPRequestHead) {
+        if head.target.hasPrefix("/__pulse__/sync") {
+            var sinceSeq: Int64 = 0
+            if let comps = URLComponents(string: "http://127.0.0.1\(head.target)"),
+               let val = comps.queryItems?.first(where: { $0.name == "since" })?.value,
+               let parsed = Int64(val) {
+                sinceSeq = parsed
+            }
+            let syncPayload = recorder.buildSyncResponse(sinceSeq: sinceSeq)
+            let body = (try? JSONEncoder().encode(syncPayload)) ?? Data("{}".utf8)
+            sendJSONResponse(status: "200 OK", body: body)
+            return
+        }
+
+        if head.target.hasPrefix("/__pulse__/settings") && head.method == "POST" {
+            let expectedLength = head.contentLength ?? 0
+            let bodyStart = head.headerEndIndex
+            let currentBody = initialBuffer.count > bodyStart
+                ? initialBuffer.subdata(in: bodyStart..<initialBuffer.count)
+                : Data()
+            readControlBody(expected: expectedLength, collected: currentBody) { [weak self] data in
+                guard let self else { return }
+                if let decoded = try? JSONDecoder().decode(ProxySettings.self, from: data) {
+                    self.recorder.updateSettings(decoded)
+                }
+                self.sendJSONResponse(status: "200 OK", body: Data("{\"ok\":true}".utf8))
+            }
+            return
+        }
+
+        sendJSONResponse(status: "404 Not Found", body: Data("{\"error\":\"not_found\"}".utf8))
+    }
+
+    private func readControlBody(expected: Int, collected: Data, completion: @escaping (Data) -> Void) {
+        if collected.count >= expected || expected <= 0 {
+            completion(collected.prefix(max(0, expected)))
+            return
+        }
+        client.receive(minimumIncompleteLength: 1, maximumLength: min(32_768, expected - collected.count)) { [weak self] data, _, isComplete, error in
+            guard let self, !self.finished else { return }
+            var next = collected
+            if let data, !data.isEmpty { next.append(data) }
+            if next.count >= expected || isComplete || error != nil {
+                completion(next)
+                return
+            }
+            self.readControlBody(expected: expected, collected: next, completion: completion)
+        }
+    }
+
+    private func sendJSONResponse(status: String, body: Data) {
+        let header = [
+            "HTTP/1.1 \(status)",
+            "Content-Type: application/json",
+            "Content-Length: \(body.count)",
+            "Connection: close",
+            "",
+            ""
+        ].joined(separator: "\r\n")
+        var payload = Data(header.utf8)
+        payload.append(body)
+        client.send(content: payload, completion: .contentProcessed { [weak self] _ in
+            self?.finish(cancelClient: true)
+        })
     }
 
     // MARK: - Plain HTTP Proxy
@@ -317,11 +389,10 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
 
         let serverParams = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
         serverParams.allowLocalEndpointReuse = true
-        serverParams.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
 
         let ephemeralListener: NWListener
         do {
-            ephemeralListener = try NWListener(using: serverParams)
+            ephemeralListener = try NWListener(using: serverParams, on: .any)
         } catch {
             startPassthroughTunnel(host: host, port: port, reason: "TLS Listener 创建失败: \(error.localizedDescription)")
             return

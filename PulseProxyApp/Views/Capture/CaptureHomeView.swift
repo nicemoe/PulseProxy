@@ -208,17 +208,22 @@ struct CaptureHomeView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
                             let statusInfo: String = {
-                                guard let d = vpnManager.diagnostics else {
-                                    return "正在连接隧道 XPC…"
+                                if let d = vpnManager.diagnostics {
+                                    let state = d.proxyListening ? "监听中" : "未监听"
+                                    return "\(state) · 接管 \(d.acceptedConnections) · 录得 \(d.recordedFlows) · \(formatElapsed(elapsed))"
                                 }
-                                let state = d.proxyListening ? "监听中" : "未监听"
-                                return "\(state) · 接管 \(d.acceptedConnections) · 录得 \(d.recordedFlows) · \(formatElapsed(elapsed))"
+                                return "\(vpnManager.systemProxySummary) · \(formatElapsed(elapsed))"
                             }()
                             Text(statusInfo)
                                 .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
-                        if let proxyErr = vpnManager.diagnostics?.lastError {
+                        if !vpnManager.systemProxySummary.isEmpty && vpnManager.diagnostics != nil {
+                            Text(vpnManager.systemProxySummary)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                        }
+                        if let proxyErr = vpnManager.diagnostics?.lastError ?? vpnManager.lastSyncError {
                             Text(proxyErr)
                                 .font(.caption2)
                                 .foregroundStyle(.red)
