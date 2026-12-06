@@ -100,8 +100,16 @@ final class VPNManager: ObservableObject {
         ) { [weak self] notification in
             guard let diag = notification.object as? TunnelDiagnostics else { return }
             Task { @MainActor in
-                self?.diagnostics = diag
-                self?.lastSyncError = nil
+                // Only publish diagnostics when fields rendered in UI actually change,
+                // avoiding dozens of full SwiftUI list re-renders per second during live capture.
+                if self?.diagnostics?.lastError != diag.lastError
+                    || self?.diagnostics?.proxyListening != diag.proxyListening
+                    || self?.diagnostics?.proxyPort != diag.proxyPort {
+                    self?.diagnostics = diag
+                }
+                if self?.lastSyncError != nil {
+                    self?.lastSyncError = nil
+                }
             }
         }
 

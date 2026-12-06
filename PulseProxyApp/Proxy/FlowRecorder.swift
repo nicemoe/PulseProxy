@@ -157,14 +157,14 @@ final class FlowRecorder: @unchecked Sendable {
         notifyQueue.async { [weak self] in
             guard let self else { return }
             let now = CFAbsoluteTimeGetCurrent()
-            if now - self.lastNotifyTime >= 0.08 {
+            if now - self.lastNotifyTime >= 0.45 {
                 self.lastNotifyTime = now
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
                 }
             } else if !self.pendingNotify {
                 self.pendingNotify = true
-                self.notifyQueue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self.notifyQueue.asyncAfter(deadline: .now() + 0.45) { [weak self] in
                     guard let self else { return }
                     self.pendingNotify = false
                     self.lastNotifyTime = CFAbsoluteTimeGetCurrent()
@@ -177,9 +177,12 @@ final class FlowRecorder: @unchecked Sendable {
     }
 
     private func postDiagnosticsUpdate() {
-        let diag = currentDiagnostics()
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .pulseDiagnosticsDidUpdate, object: diag)
+        notifyQueue.async { [weak self] in
+            guard let self else { return }
+            let diag = self.currentDiagnostics()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .pulseDiagnosticsDidUpdate, object: diag)
+            }
         }
     }
 }

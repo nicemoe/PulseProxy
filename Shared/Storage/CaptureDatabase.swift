@@ -403,7 +403,7 @@ public final class CaptureDatabase: @unchecked Sendable {
 
     /// Searches captured flows across all sessions or a specific session with support for
     /// multi-keyword AND matching across domain, path, headers, and request/response body content.
-    public func searchFlows(_ query: FlowSearchQuery) -> [CapturedFlow] {
+    public func searchFlows(_ query: FlowSearchQuery, includePayloads: Bool = true) -> [CapturedFlow] {
         queue.sync {
             guard let db else { return [] }
 
@@ -497,7 +497,8 @@ public final class CaptureDatabase: @unchecked Sendable {
                 }
             }
 
-            var sql = "SELECT \(flowSelectColumns) FROM captured_flows"
+            let columns = includePayloads ? flowSelectColumns : flowSummaryColumns
+            var sql = "SELECT \(columns) FROM captured_flows"
             if !conditions.isEmpty {
                 sql += " WHERE " + conditions.joined(separator: " AND ")
             }
@@ -519,7 +520,7 @@ public final class CaptureDatabase: @unchecked Sendable {
 
             var results: [CapturedFlow] = []
             while sqlite3_step(stmt) == SQLITE_ROW {
-                results.append(readFlow(stmt))
+                results.append(includePayloads ? readFlow(stmt) : readFlowSummary(stmt))
             }
             return results
         }
@@ -566,6 +567,48 @@ public final class CaptureDatabase: @unchecked Sendable {
     }
 
     // MARK: - Column Mapping
+
+    private let flowSummaryColumns = """
+    id, session_id, created_at, completed_at, duration_ms,
+    method, scheme, host, port, path, query, url,
+    status_code, status_text, protocol_version,
+    request_body_size, request_content_type,
+    response_body_size, response_content_type,
+    is_https, is_decrypted, is_replayed, parent_flow_id, error_message
+    """
+
+    private func readFlowSummary(_ stmt: OpaquePointer?) -> CapturedFlow {
+        CapturedFlow(
+            id: columnText(stmt, 0),
+            sessionId: columnText(stmt, 1),
+            createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 2)),
+            completedAt: columnOptionalDouble(stmt, 3).map { Date(timeIntervalSince1970: $0) },
+            durationMs: columnOptionalInt(stmt, 4),
+            method: columnText(stmt, 5),
+            scheme: columnText(stmt, 6),
+            host: columnText(stmt, 7),
+            port: Int(sqlite3_column_int(stmt, 8)),
+            path: columnText(stmt, 9),
+            query: columnOptionalText(stmt, 10),
+            url: columnText(stmt, 11),
+            statusCode: columnOptionalInt(stmt, 12),
+            statusText: columnOptionalText(stmt, 13),
+            protocolVersion: columnText(stmt, 14),
+            requestHeaders: [],
+            requestBody: nil,
+            requestBodySize: Int(sqlite3_column_int(stmt, 15)),
+            requestContentType: columnOptionalText(stmt, 16),
+            responseHeaders: [],
+            responseBody: nil,
+            responseBodySize: Int(sqlite3_column_int(stmt, 17)),
+            responseContentType: columnOptionalText(stmt, 18),
+            isHTTPS: sqlite3_column_int(stmt, 19) != 0,
+            isDecrypted: sqlite3_column_int(stmt, 20) != 0,
+            isReplayed: sqlite3_column_int(stmt, 21) != 0,
+            parentFlowId: columnOptionalText(stmt, 22),
+            errorMessage: columnOptionalText(stmt, 23)
+        )
+    }
 
     private let flowSelectColumns = """
     id, session_id, created_at, completed_at, duration_ms,

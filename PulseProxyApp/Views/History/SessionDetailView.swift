@@ -50,12 +50,13 @@ struct SessionDetailView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 } else {
+                    let lastFlowId = flows.last?.id
                     Section {
-                        ForEach(Array(flows.enumerated()), id: \.element.id) { idx, flow in
+                        ForEach(flows) { flow in
                             NavigationLink(value: flow.id) {
                                 FlowRowView(flow: flow)
                             }
-                            .pulseCleanRow(isLast: idx == flows.count - 1)
+                            .pulseCleanRow(isLast: flow.id == lastFlowId)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     CaptureDatabase.shared.deleteFlow(id: flow.id)
@@ -157,7 +158,7 @@ struct SessionDetailView: View {
     private func loadFlows() {
         let q = query
         Task.detached(priority: .userInitiated) {
-            let fetched = CaptureDatabase.shared.searchFlows(q)
+            let fetched = CaptureDatabase.shared.searchFlows(q, includePayloads: false)
             await MainActor.run {
                 self.flows = fetched
             }

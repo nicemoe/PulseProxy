@@ -50,15 +50,20 @@ final class CaptureViewModel: ObservableObject {
 
         refreshTask?.cancel()
         refreshTask = Task.detached(priority: .userInitiated) { [currentQuery] in
-            let fetched = CaptureDatabase.shared.searchFlows(currentQuery)
+            let fetched = CaptureDatabase.shared.searchFlows(currentQuery, includePayloads: false)
             let counts = sessionId.map { CaptureDatabase.shared.sessionStats(sessionId: $0) }
                 ?? (fetched.count,
                     fetched.filter(\.isDecrypted).count,
-                    fetched.filter { ($0.statusCode ?? 0) >= 400 || $0.errorMessage != nil }.count)
+                    fetched.filter { ($0.statusCode ?? 0) >= 400 }.count)
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                self?.flows = fetched
-                self?.stats = counts
+                guard let self else { return }
+                if self.flows != fetched {
+                    self.flows = fetched
+                }
+                if self.stats != counts {
+                    self.stats = counts
+                }
             }
         }
     }
@@ -67,7 +72,8 @@ final class CaptureViewModel: ObservableObject {
         isReplayingFlowId = flow.id
         Task {
             do {
-                let draft = ReplayRequestDraft(from: flow)
+                let fullFlow = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
+                let draft = ReplayRequestDraft(from: fullFlow)
                 let replayed = try await ReplayService.shared.execute(
                     draft: draft,
                     saveToHistory: true,

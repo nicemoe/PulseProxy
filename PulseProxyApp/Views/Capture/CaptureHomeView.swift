@@ -35,15 +35,16 @@ struct CaptureHomeView: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     } else {
+                        let lastFlowId = viewModel.flows.last?.id
                         Section {
-                            ForEach(Array(viewModel.flows.enumerated()), id: \.element.id) { idx, flow in
+                            ForEach(viewModel.flows) { flow in
                                 NavigationLink(value: flow.id) {
                                     FlowRowView(
                                         flow: flow,
                                         isReplaying: viewModel.isReplayingFlowId == flow.id
                                     )
                                 }
-                                .pulseCleanRow(isLast: idx == viewModel.flows.count - 1)
+                                .pulseCleanRow(isLast: flow.id == lastFlowId)
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     Button {
                                         viewModel.quickReplay(flow)
@@ -53,7 +54,8 @@ struct CaptureHomeView: View {
                                     .tint(PulseTheme.accent)
 
                                     Button {
-                                        replayDraft = ReplayRequestDraft(from: flow)
+                                        let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
+                                        replayDraft = ReplayRequestDraft(from: full)
                                     } label: {
                                         Label("编辑", systemImage: "slider.horizontal.below.rectangle")
                                     }
@@ -67,7 +69,8 @@ struct CaptureHomeView: View {
                                     }
 
                                     Button {
-                                        UIPasteboard.general.string = CurlExporter.toCurl(flow)
+                                        let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
+                                        UIPasteboard.general.string = CurlExporter.toCurl(full)
                                         viewModel.showToast("已复制 cURL 命令")
                                     } label: {
                                         Label("cURL", systemImage: "terminal")
@@ -185,43 +188,82 @@ struct CaptureHomeView: View {
         }
     }
 
-    // MARK: - Capture Control Header (Option A: symmetrical 3-control bar + 3-column metrics)
+    // MARK: - Capture Control Header (Option B: Metrics flanking centered power button)
 
     private var statusHeader: some View {
-        VStack(spacing: 18) {
-            // Top row: 3 symmetrically aligned circular controls (Cert | Power | Probe)
-            HStack(alignment: .bottom, spacing: 0) {
-                certQuickButton
-                    .frame(maxWidth: .infinity)
-
-                VStack(spacing: 7) {
-                    powerToggleButton
-                    powerCaption
-                }
-                .frame(maxWidth: .infinity)
-
-                probeQuickButton
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(.top, 6)
-
-            // Bottom row: 3 centered metrics aligned cleanly on the exact same 3 axes
-            HStack(spacing: 0) {
+        VStack(spacing: 14) {
+            // Single compact symmetrical row: 已捕获 | ( ⏻ ) | 已解密
+            HStack(alignment: .center, spacing: 0) {
                 statColumn(
                     value: viewModel.stats.total,
                     label: "已捕获",
                     color: PulseTheme.ink
                 )
+
+                VStack(spacing: 6) {
+                    powerToggleButton
+                    powerCaption
+                }
+                .frame(maxWidth: .infinity)
+
                 statColumn(
                     value: viewModel.stats.decrypted,
                     label: "已解密",
                     color: viewModel.stats.decrypted > 0 ? PulseTheme.live : PulseTheme.ink
                 )
-                statColumn(
-                    value: viewModel.stats.errors,
-                    label: "异常",
-                    color: viewModel.stats.errors > 0 ? Color.orange : PulseTheme.ink
-                )
+            }
+            .padding(.top, 4)
+
+            // Quiet 1-line utility strip: Cert status on left, anomalies & probe on right
+            HStack(spacing: 12) {
+                Button {
+                    showCertSetup = true
+                } label: {
+                    let trusted = viewModel.caTrustStatus.isTrusted
+                    HStack(spacing: 5) {
+                        Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
+                        Text(trusted ? "根证书已信任" : "根证书未信任，去配置")
+                            .font(.footnote)
+                            .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(PulseTheme.inkTertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 8)
+
+                if viewModel.stats.errors > 0 {
+                    Text("异常 \(viewModel.stats.errors)")
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.orange)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.10), in: Capsule())
+                }
+
+                if vpnManager.isRunning {
+                    Button {
+                        viewModel.sendProxySelfTestRequest()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 11))
+                            Text("探测")
+                                .font(.footnote.weight(.medium))
+                        }
+                        .foregroundStyle(PulseTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                } else if viewModel.stats.errors == 0 {
+                    Text("127.0.0.1:\(String(vpnManager.activeProxyPort))")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(PulseTheme.inkTertiary)
+                }
             }
 
             if let proxyErr = vpnManager.diagnostics?.lastError ?? vpnManager.lastSyncError, vpnManager.isRunning {
@@ -239,65 +281,6 @@ struct CaptureHomeView: View {
             PulseDivider()
                 .padding(.top, 2)
         }
-    }
-
-    private var certQuickButton: some View {
-        let trusted = viewModel.caTrustStatus.isTrusted
-
-        return Button {
-            showCertSetup = true
-        } label: {
-            VStack(spacing: 7) {
-                ZStack {
-                    Circle()
-                        .fill(trusted ? PulseTheme.surface : Color.orange.opacity(0.12))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
-                }
-                .frame(height: 60)
-
-                Text(trusted ? "已信任" : "未信任")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
-                    .lineLimit(1)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(trusted ? "根证书已信任" : "根证书未信任，点击配置")
-    }
-
-    private var probeQuickButton: some View {
-        let running = vpnManager.isRunning
-
-        return Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if running {
-                viewModel.sendProxySelfTestRequest()
-            } else {
-                viewModel.sendLiveTestRequest()
-            }
-        } label: {
-            VStack(spacing: 7) {
-                ZStack {
-                    Circle()
-                        .fill(PulseTheme.surface)
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(running ? PulseTheme.accent : PulseTheme.inkSecondary)
-                }
-                .frame(height: 60)
-
-                Text("探测")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(PulseTheme.inkSecondary)
-                    .lineLimit(1)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("发送探测请求")
     }
 
     @ViewBuilder
@@ -359,9 +342,9 @@ struct CaptureHomeView: View {
     }
 
     private func statColumn(value: Int, label: String, color: Color) -> some View {
-        VStack(alignment: .center, spacing: 2) {
+        VStack(alignment: .center, spacing: 3) {
             Text("\(value)")
-                .font(.system(size: 22, weight: .semibold, design: .rounded))
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
