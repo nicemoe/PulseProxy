@@ -18,7 +18,12 @@ struct CaptureHomeView: View {
                 List {
                     Section {
                         statusHeader
-                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 10, trailing: 20))
+                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+
+                        listSearchBar
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 8, trailing: 20))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
 
@@ -92,7 +97,7 @@ struct CaptureHomeView: View {
                 }
                 .pulseListStyle()
                 .listSectionSpacing(0)
-                .searchable(text: $viewModel.query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索域名、路径或内容")
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
                 }
@@ -244,7 +249,7 @@ struct CaptureHomeView: View {
         }
     }
 
-    /// Full-width flat rounded action bar, matching the exact width and visual rhythm of the search bar.
+    /// Prominent 64pt hero action bar: Sky Blue when idle, Emerald Green while capturing.
     private var powerActionBar: some View {
         let running = vpnManager.isRunning
 
@@ -252,72 +257,101 @@ struct CaptureHomeView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             Task { await vpnManager.toggle() }
         } label: {
-            Group {
-                if vpnManager.isTransitioning {
-                    HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.20))
+                        .frame(width: 40, height: 40)
+
+                    if vpnManager.isTransitioning {
                         ProgressView()
                             .tint(Color.white)
                             .controlSize(.small)
-                        Text(vpnManager.statusLabel)
-                            .font(.system(size: 15.5, weight: .semibold))
+                    } else {
+                        Image(systemName: "power")
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(Color.white)
                     }
-                    .frame(maxWidth: .infinity)
-                } else if running {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 6.5, height: 6.5)
+                }
 
-                        Text("正在抓包")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vpnManager.isTransitioning
+                         ? vpnManager.statusLabel
+                         : (running ? "正在抓包" : "开始抓包"))
+                        .font(.system(size: 16.5, weight: .semibold))
+                        .foregroundStyle(Color.white)
 
-                        if let start = vpnManager.connectedDate {
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                                Text(formatElapsed(elapsed))
-                                    .font(.system(size: 14, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color.white.opacity(0.88))
-                            }
+                    if running, let start = vpnManager.connectedDate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                            Text("已运行 \(formatElapsed(elapsed)) · 127.0.0.1:\(String(vpnManager.activeProxyPort))")
+                                .font(.system(size: 12))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.white.opacity(0.86))
+                                .lineLimit(1)
                         }
+                    } else {
+                        Text("本机 HTTP / HTTPS 流量捕获")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.white.opacity(0.86))
+                            .lineLimit(1)
+                    }
+                }
 
-                        Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-                        HStack(spacing: 4) {
-                            Image(systemName: "power")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("停止")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
+                if !vpnManager.isTransitioning {
+                    Text(running ? "停止" : "GO")
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
                         .background(Color.white.opacity(0.20), in: Capsule())
-                    }
-                    .padding(.horizontal, 16)
-                } else {
-                    HStack(spacing: 7) {
-                        Image(systemName: "power")
-                            .font(.system(size: 14.5, weight: .bold))
-                        Text("开始抓包")
-                            .font(.system(size: 15.5, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 44)
+            .padding(.horizontal, 14)
+            .frame(height: 64)
+            .frame(maxWidth: .infinity)
             .background(
                 running ? PulseTheme.live : PulseTheme.accent,
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
             )
             .animation(.easeInOut(duration: 0.18), value: running)
         }
         .buttonStyle(.plain)
         .disabled(vpnManager.isTransitioning)
         .accessibilityLabel(running ? "停止抓包" : "开始抓包")
+    }
+
+    /// Always-visible inline search bar positioned logically with the request list below the capture zone.
+    private var listSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote)
+                .foregroundStyle(PulseTheme.inkSecondary)
+
+            TextField("搜索域名、路径或内容", text: $viewModel.query.text)
+                .font(.subheadline)
+                .foregroundStyle(PulseTheme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+
+            if !viewModel.query.text.isEmpty {
+                Button {
+                    viewModel.query.text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(PulseTheme.inkTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func statCapsule(label: String, value: Int, color: Color) -> some View {
