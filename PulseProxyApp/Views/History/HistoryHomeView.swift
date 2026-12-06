@@ -199,16 +199,16 @@ struct HistoryHomeView: View {
     }
 
     private func emptyText(title: String, subtitle: String) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 17.5, weight: .semibold))
                 .foregroundStyle(PulseTheme.ink)
             Text(subtitle)
-                .font(.system(size: 16))
+                .font(.system(size: 14.5))
                 .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 56)
+        .padding(.vertical, 52)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }

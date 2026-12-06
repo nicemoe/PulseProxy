@@ -37,16 +37,16 @@ struct SessionDetailView: View {
                 .listSectionSeparator(.hidden)
 
                 if flows.isEmpty {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         Text("没有匹配的请求")
-                            .font(.system(size: 19, weight: .semibold))
+                            .font(.system(size: 17.5, weight: .semibold))
                             .foregroundStyle(PulseTheme.ink)
                         Text("修改关键词或清除筛选条件")
-                            .font(.system(size: 16))
+                            .font(.system(size: 14.5))
                             .foregroundStyle(PulseTheme.inkSecondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 56)
+                    .padding(.vertical, 52)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 } else {

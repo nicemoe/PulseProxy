@@ -405,31 +405,31 @@ struct CaptureHomeView: View {
     // MARK: - Empty State
 
     private var emptyStateView: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             Text(viewModel.query.hasActiveFilters ? "没有符合条件的请求" : "暂无请求")
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 17.5, weight: .semibold))
                 .foregroundStyle(PulseTheme.ink)
 
             Text(viewModel.query.hasActiveFilters
                  ? "修改关键词或清除筛选条件"
                  : "开启抓包后切换到 Safari 或目标 App")
-                .font(.system(size: 16))
+                .font(.system(size: 14.5))
                 .foregroundStyle(PulseTheme.inkSecondary)
                 .multilineTextAlignment(.center)
 
             if !viewModel.query.hasActiveFilters {
-                HStack(spacing: 24) {
+                HStack(spacing: 22) {
                     Button("生成示例数据") { viewModel.seedSampleData() }
                     Button("发送测试请求") { viewModel.sendLiveTestRequest() }
                 }
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 14.5))
                 .foregroundStyle(PulseTheme.accent)
                 .buttonStyle(.plain)
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 52)
+        .padding(.vertical, 48)
     }
 }
 
