@@ -12,22 +12,22 @@ struct FlowRowView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             // Line 1: Method + Status + Host + Timing
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 MethodBadge(method: flow.method)
                 StatusBadge(code: flow.statusCode, errorMessage: flow.errorMessage)
 
                 Text(flow.host)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(PulseTheme.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 if flow.isHTTPS && !flow.isDecrypted {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 9))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(PulseTheme.inkTertiary)
                 }
 
                 Spacer(minLength: 4)
@@ -39,7 +39,7 @@ struct FlowRowView: View {
                     Text(flow.formattedDuration)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PulseTheme.inkSecondary)
                 }
             }
 
@@ -47,7 +47,7 @@ struct FlowRowView: View {
             HStack(spacing: 8) {
                 Text(flow.displayPath)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PulseTheme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -55,24 +55,24 @@ struct FlowRowView: View {
 
                 if flow.isReplayed {
                     Text("重放")
-                        .font(.caption2)
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(PulseTheme.accent)
                 }
                 if let ct = flow.shortContentType {
                     Text(ct)
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(PulseTheme.inkTertiary)
                 }
                 if flow.responseBodySize > 0 {
                     Text(flow.formattedResponseSize)
                         .font(.caption2)
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(PulseTheme.inkTertiary)
                 }
                 Text(Self.timeFormatter.string(from: flow.createdAt))
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PulseTheme.inkTertiary)
             }
 
             // Optional search match preview
@@ -83,14 +83,14 @@ struct FlowRowView: View {
                         .foregroundStyle(PulseTheme.accent)
                     Text(matchContext.snippet)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PulseTheme.inkSecondary)
                         .lineLimit(1)
                 }
                 .padding(.top, 1)
             } else if let errorMessage = flow.errorMessage {
                 Text(errorMessage.split(separator: "\n").first.map(String.init) ?? errorMessage)
                     .font(.caption2)
-                    .foregroundStyle(flow.isPinningFailure ? .orange : .red)
+                    .foregroundStyle(flow.isPinningFailure ? Color.orange : Color.red)
                     .lineLimit(1)
             }
         }

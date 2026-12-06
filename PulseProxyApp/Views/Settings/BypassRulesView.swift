@@ -64,7 +64,7 @@ struct BypassRulesView: View {
                                 HStack(spacing: 12) {
                                     Text(host)
                                         .font(.system(size: 14, design: .monospaced))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(PulseTheme.ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 8)
                                     Button {

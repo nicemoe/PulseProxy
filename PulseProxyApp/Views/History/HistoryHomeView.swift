@@ -38,7 +38,7 @@ struct HistoryHomeView: View {
                     .accessibilityLabel("筛选")
                 }
             }
-            .tint(.primary)
+            .tint(PulseTheme.accent)
             .sheet(isPresented: $viewModel.isShowingFilterSheet) {
                 FilterSheetView(query: $viewModel.query)
             }
@@ -103,6 +103,7 @@ struct HistoryHomeView: View {
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
         .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     // MARK: - Search results
@@ -123,12 +124,14 @@ struct HistoryHomeView: View {
                 emptyText(title: "没有匹配的请求", subtitle: "换个关键词，或切换搜索范围")
             } else {
                 Section {
-                    ForEach(viewModel.searchResults) { flow in
+                    ForEach(Array(viewModel.searchResults.enumerated()), id: \.element.id) { idx, flow in
                         NavigationLink(value: flow.id) {
                             FlowRowView(flow: flow, matchContext: viewModel.matchContext(for: flow))
                         }
-                        .listRowInsets(rowInsets)
-                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                        .pulseGroupedRow(
+                            isFirst: idx == 0,
+                            isLast: idx == viewModel.searchResults.count - 1
+                        )
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 viewModel.deleteFlow(flow)
@@ -140,6 +143,7 @@ struct HistoryHomeView: View {
                 } header: {
                     sectionHeader("\(viewModel.searchResults.count) 条匹配")
                 }
+                .listSectionSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -157,12 +161,14 @@ struct HistoryHomeView: View {
             } else {
                 ForEach(groupedSessions, id: \.title) { group in
                     Section {
-                        ForEach(group.items) { session in
+                        ForEach(Array(group.items.enumerated()), id: \.element.id) { idx, session in
                             NavigationLink(value: session) {
                                 SessionRowView(session: session, compactTitle: group.compact)
                             }
-                            .listRowInsets(rowInsets)
-                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                            .pulseGroupedRow(
+                                isFirst: idx == 0,
+                                isLast: idx == group.items.count - 1
+                            )
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     viewModel.deleteSession(session)
@@ -181,6 +187,7 @@ struct HistoryHomeView: View {
                     } header: {
                         sectionHeader(group.title)
                     }
+                    .listSectionSeparator(.hidden)
                 }
             }
         }
@@ -200,13 +207,15 @@ struct HistoryHomeView: View {
         VStack(spacing: 8) {
             Text(title)
                 .font(.headline)
+                .foregroundStyle(PulseTheme.ink)
             Text(subtitle)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)
         .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     /// `compact` = today / yesterday, where the time alone is enough.
@@ -277,6 +286,7 @@ private struct SessionRowView: View {
                 HStack(spacing: 6) {
                     Text(displayTitle)
                         .font(.body.weight(.medium))
+                        .foregroundStyle(PulseTheme.ink)
                         .monospacedDigit()
                         .lineLimit(1)
                     if session.isActive {
@@ -288,7 +298,7 @@ private struct SessionRowView: View {
 
                 Text(session.sampleHosts.isEmpty ? "无请求" : session.sampleHosts.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PulseTheme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -297,15 +307,15 @@ private struct SessionRowView: View {
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text("\(session.requestCount)")
-                    .font(.body)
+                    .font(.body.weight(.medium))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(PulseTheme.ink)
                 Text([durationText, ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file)]
                         .compactMap { $0 }
                         .joined(separator: " · "))
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PulseTheme.inkTertiary)
             }
         }
         .padding(.vertical, 2)

@@ -11,22 +11,23 @@ struct HeadersTableView: View {
             if headers.isEmpty {
                 Text("无")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(PulseTheme.inkTertiary)
                     .padding(.vertical, 11)
             } else {
-                VStack(spacing: 0) {
+                PulseGroup {
                     ForEach(Array(headers.enumerated()), id: \.element.id) { index, header in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(header.name)
                                 .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(PulseTheme.inkSecondary)
                             Text(header.value)
                                 .font(.system(size: 14, design: .monospaced))
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(PulseTheme.ink)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .contentShape(Rectangle())
                         .onLongPressGesture {
@@ -35,7 +36,7 @@ struct HeadersTableView: View {
                         }
 
                         if index < headers.count - 1 {
-                            PulseDivider()
+                            PulseDivider(leadingInset: 14)
                         }
                     }
                 }

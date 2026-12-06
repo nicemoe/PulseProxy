@@ -78,7 +78,7 @@ struct SettingsHomeView: View {
                                     rowIcon("doc.text")
                                     Text("Body 保存上限")
                                         .font(.body)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(PulseTheme.ink)
                                     Spacer(minLength: 8)
                                     HStack(spacing: 4) {
                                         Text(currentBodyLimitLabel)
@@ -212,10 +212,10 @@ struct SettingsHomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("HTTPS 根证书")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(PulseTheme.ink)
                         Text(trusted ? "系统已完全信任，可解密 HTTPS" : "尚未信任，轻点按步骤配置")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PulseTheme.inkSecondary)
                     }
 
                     Spacer(minLength: 8)
@@ -282,7 +282,7 @@ struct SettingsHomeView: View {
             rowIcon(icon)
             Text(title)
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
             Spacer(minLength: 8)
             Toggle("", isOn: isOn)
                 .labelsHidden()
@@ -300,17 +300,17 @@ struct SettingsHomeView: View {
             rowIcon(icon)
             Text(title)
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
             Spacer(minLength: 8)
             if let trailing {
                 Text(trailing)
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PulseTheme.inkSecondary)
             }
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(PulseTheme.inkTertiary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
@@ -322,12 +322,12 @@ struct SettingsHomeView: View {
             rowIcon(icon)
             Text(title)
                 .font(.body)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
             Spacer(minLength: 8)
             Text(value)
                 .font(monospaced ? .system(size: 14, design: .monospaced) : .subheadline)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
@@ -338,12 +338,12 @@ struct SettingsHomeView: View {
             Text(value)
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

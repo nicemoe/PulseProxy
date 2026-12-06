@@ -138,7 +138,7 @@ struct FlowDetailView: View {
 
             Text(flow.url)
                 .font(.system(size: 15, design: .monospaced))
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -258,9 +258,9 @@ struct FlowDetailView: View {
                             VStack(spacing: 8) {
                                 Text(part.rawValue)
                                     .font(.subheadline.weight(active ? .semibold : .regular))
-                                    .foregroundStyle(active ? .primary : .secondary)
+                                    .foregroundStyle(active ? PulseTheme.accent : PulseTheme.inkSecondary)
                                 Rectangle()
-                                    .fill(active ? Color.primary : Color.clear)
+                                    .fill(active ? PulseTheme.accent : Color.clear)
                                     .frame(height: 1.5)
                             }
                             .fixedSize(horizontal: true, vertical: false)

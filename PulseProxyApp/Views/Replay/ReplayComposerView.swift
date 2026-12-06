@@ -81,7 +81,7 @@ struct ReplayComposerView: View {
                     }
                 }
             }
-            .tint(.primary)
+            .tint(PulseTheme.accent)
         }
     }
 
@@ -162,7 +162,7 @@ struct ReplayComposerView: View {
                             HStack(spacing: 5) {
                                 Text(tab.rawValue)
                                     .font(.subheadline.weight(active ? .semibold : .regular))
-                                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                                    .foregroundStyle(active ? PulseTheme.accent : PulseTheme.inkSecondary)
 
                                 if let badge = tabBadge(tab) {
                                     Text(badge)
@@ -177,7 +177,7 @@ struct ReplayComposerView: View {
                                 }
                             }
                             Rectangle()
-                                .fill(active ? Color.primary : Color.clear)
+                                .fill(active ? PulseTheme.accent : Color.clear)
                                 .frame(height: 1.5)
                         }
                         .frame(maxWidth: .infinity)
@@ -210,7 +210,7 @@ struct ReplayComposerView: View {
         if tab == .response, let flow = resultFlow {
             return PulseTheme.statusColor(flow.statusCode, hasError: flow.errorMessage != nil && flow.statusCode == nil)
         }
-        return active ? .primary : .secondary
+        return active ? PulseTheme.accent : PulseTheme.inkSecondary
     }
 
     // MARK: - Headers Tab
@@ -281,13 +281,13 @@ struct ReplayComposerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Header 名称", text: header.name)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(enabled ? Color.secondary : Color(.tertiaryLabel))
+                    .foregroundStyle(enabled ? PulseTheme.inkSecondary : PulseTheme.inkTertiary)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
                 TextField("值", text: header.value)
                     .font(.system(size: 14, design: .monospaced))
-                    .foregroundStyle(enabled ? Color.primary : Color(.tertiaryLabel))
+                    .foregroundStyle(enabled ? PulseTheme.ink : PulseTheme.inkTertiary)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
@@ -386,8 +386,8 @@ struct ReplayComposerView: View {
                                         hasError: flow.errorMessage != nil && flow.statusCode == nil
                                     )
                                 )
-                                responseMetric(value: flow.formattedDuration, label: "耗时", color: .primary)
-                                responseMetric(value: flow.formattedResponseSize, label: "大小", color: .primary)
+                                responseMetric(value: flow.formattedDuration, label: "耗时", color: PulseTheme.ink)
+                                responseMetric(value: flow.formattedResponseSize, label: "大小", color: PulseTheme.ink)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
@@ -414,7 +414,7 @@ struct ReplayComposerView: View {
 
                     Text("尚未发送请求")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(PulseTheme.ink)
 
                     Text("调整方法、地址或参数后，点击下方「发送请求」")
                         .font(.footnote)
@@ -455,10 +455,10 @@ struct ReplayComposerView: View {
                     HStack(spacing: 6) {
                         Image(systemName: saveToHistory ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 16))
-                            .foregroundStyle(saveToHistory ? PulseTheme.live : Color.secondary)
+                            .foregroundStyle(saveToHistory ? PulseTheme.live : PulseTheme.inkSecondary)
                         Text("存入历史")
                             .font(.subheadline)
-                            .foregroundStyle(saveToHistory ? Color.primary : Color.secondary)
+                            .foregroundStyle(saveToHistory ? PulseTheme.ink : PulseTheme.inkSecondary)
                     }
                 }
                 .buttonStyle(.plain)

@@ -97,7 +97,7 @@ struct CertificateSetupView: View {
                                     .foregroundStyle(.secondary)
                                 Text(info.sha256Fingerprint)
                                     .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(PulseTheme.ink)
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -183,10 +183,10 @@ struct CertificateSetupView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(trusted ? "根证书已信任" : "根证书未信任")
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(PulseTheme.ink)
                     Text(trusted ? "可以正常解密本机 HTTPS 流量" : "完成下方三步后即可开启 HTTPS 解密")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PulseTheme.inkSecondary)
                 }
 
                 Spacer(minLength: 0)
@@ -244,7 +244,7 @@ struct CertificateSetupView: View {
             Spacer(minLength: 8)
             Text(value)
                 .font(.system(.subheadline, design: .monospaced))
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
                 .multilineTextAlignment(.trailing)
         }
         .padding(.horizontal, 14)

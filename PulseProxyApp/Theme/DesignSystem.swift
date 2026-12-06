@@ -1,43 +1,92 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Tokens
 //
-// One visual language for every screen:
-//  - white page, 20pt side margins
-//  - gray footnote section headers, hairline-separated rows
-//  - big rounded numbers for key figures
-//  - monochrome chips for filters / tabs
-//  - accent-colored text links for actions (no colored button blocks)
-//  - gray blocks only for code, inputs and notices
+// Cohesive airy minimalist palette:
+//  - Clear Sky Blue accent for active controls, tabs, and primary actions
+//  - Soft Charcoal-Slate ink instead of harsh pure #000000
+//  - Crisp white canvas with whisper-light cool-neutral (#F6F7FA) rounded groups
+//  - Refined emerald green reserved for live capture & trusted/2xx status
 
 enum PulseTheme {
-    static let accent = Color(red: 0.15, green: 0.39, blue: 0.92)
-    static let live = Color(red: 0.08, green: 0.68, blue: 0.44)
-    static let surface = Color(.secondarySystemBackground)
-    static let background = Color(.systemBackground)
-    static let hairline = Color(.separator).opacity(0.45)
+    private static func dynamic(light: (CGFloat, CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: c.3)
+        })
+    }
+
+    /// Clear Sky Blue — primary brand accent.
+    static let accent = dynamic(
+        light: (0.23, 0.43, 0.96, 1.0), // #3B6EF5
+        dark:  (0.36, 0.55, 1.00, 1.0)  // #5C8BFF
+    )
+
+    /// Refined emerald green — running capture, trusted cert, enabled toggles.
+    static let live = dynamic(
+        light: (0.08, 0.68, 0.44, 1.0), // #14AD70
+        dark:  (0.16, 0.79, 0.54, 1.0)  // #2AC989
+    )
+
+    /// Soft Charcoal-Slate primary text (gentler than stark #000000).
+    static let ink = dynamic(
+        light: (0.18, 0.21, 0.27, 1.0), // #2E3545
+        dark:  (0.91, 0.93, 0.95, 1.0)  // #E8ECF2
+    )
+
+    /// Calm cool-gray secondary text.
+    static let inkSecondary = dynamic(
+        light: (0.43, 0.47, 0.53, 1.0), // #6E7787
+        dark:  (0.61, 0.64, 0.71, 1.0)  // #9BA4B5
+    )
+
+    /// Quiet tertiary metadata ink.
+    static let inkTertiary = dynamic(
+        light: (0.62, 0.65, 0.71, 1.0), // #9EA7B5
+        dark:  (0.42, 0.45, 0.52, 1.0)  // #6B7485
+    )
+
+    /// Whisper-light cool neutral surface for groups, panels, inputs, and code blocks.
+    static let surface = dynamic(
+        light: (0.965, 0.970, 0.980, 1.0), // #F6F7FA
+        dark:  (0.110, 0.122, 0.149, 1.0)  // #1C1F26
+    )
+
+    /// Crisp page background.
+    static let background = dynamic(
+        light: (1.00, 1.00, 1.00, 1.0), // #FFFFFF
+        dark:  (0.067, 0.075, 0.094, 1.0) // #111318
+    )
+
+    /// Delicate cool hairline divider.
+    static let hairline = dynamic(
+        light: (0.18, 0.21, 0.27, 0.08),
+        dark:  (0.91, 0.93, 0.95, 0.10)
+    )
+
     static let inset: CGFloat = 20
 
     static func methodColor(_ method: String) -> Color {
         switch method.uppercased() {
-        case "GET": return Color(red: 0.06, green: 0.60, blue: 0.42)
-        case "POST": return Color(red: 0.15, green: 0.39, blue: 0.92)
-        case "PUT": return Color(red: 0.85, green: 0.47, blue: 0.02)
-        case "PATCH": return Color(red: 0.55, green: 0.30, blue: 0.88)
-        case "DELETE": return Color(red: 0.86, green: 0.19, blue: 0.24)
-        default: return Color.secondary
+        case "GET": return Color(red: 0.08, green: 0.62, blue: 0.44)
+        case "POST": return accent
+        case "PUT": return Color(red: 0.85, green: 0.48, blue: 0.06)
+        case "PATCH": return Color(red: 0.54, green: 0.34, blue: 0.88)
+        case "DELETE": return Color(red: 0.86, green: 0.24, blue: 0.28)
+        default: return inkSecondary
         }
     }
 
     static func statusColor(_ code: Int?, hasError: Bool = false) -> Color {
-        if hasError { return Color(red: 0.86, green: 0.19, blue: 0.24) }
-        guard let code else { return .secondary }
+        if hasError { return Color(red: 0.86, green: 0.24, blue: 0.28) }
+        guard let code else { return inkSecondary }
         switch code {
-        case 200..<300: return Color(red: 0.06, green: 0.60, blue: 0.42)
-        case 300..<400: return Color(red: 0.15, green: 0.39, blue: 0.92)
-        case 400..<500: return Color(red: 0.85, green: 0.47, blue: 0.02)
-        case 500..<600: return Color(red: 0.86, green: 0.19, blue: 0.24)
-        default: return .secondary
+        case 200..<300: return Color(red: 0.08, green: 0.62, blue: 0.44)
+        case 300..<400: return accent
+        case 400..<500: return Color(red: 0.85, green: 0.48, blue: 0.06)
+        case 500..<600: return Color(red: 0.86, green: 0.24, blue: 0.28)
+        default: return inkSecondary
         }
     }
 }
@@ -48,9 +97,13 @@ struct MethodBadge: View {
     let method: String
 
     var body: some View {
+        let color = PulseTheme.methodColor(method)
         Text(method.uppercased())
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .foregroundStyle(PulseTheme.methodColor(method))
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }
 
@@ -61,14 +114,14 @@ struct StatusBadge: View {
     var body: some View {
         let isError = errorMessage != nil && code == nil
         Text(code.map(String.init) ?? (isError ? "ERR" : "···"))
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .foregroundStyle(PulseTheme.statusColor(code, hasError: isError))
     }
 }
 
 struct TagPill: View {
     let text: String
-    var color: Color = .secondary
+    var color: Color = PulseTheme.inkSecondary
 
     var body: some View {
         Text(text)
@@ -76,7 +129,7 @@ struct TagPill: View {
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .overlay(Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.5))
+            .background(color.opacity(0.10), in: Capsule())
     }
 }
 
@@ -94,8 +147,8 @@ struct PulseSectionHeader: View {
                 Text(trailing).monospacedDigit()
             }
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(PulseTheme.inkSecondary)
         .textCase(nil)
     }
 }
@@ -107,9 +160,9 @@ struct PulseSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             PulseSectionHeader(title: title, trailing: trailing)
-                .padding(.bottom, 2)
+                .padding(.horizontal, 4)
             content
         }
     }
@@ -151,28 +204,29 @@ struct PulseKeyValueRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
             Spacer(minLength: 12)
             Text(value)
                 .font(.system(.subheadline, design: .monospaced))
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }
 
-/// Key/value rows separated by hairlines.
+/// Key/value rows inside a soft tonal group separated by hairlines.
 struct PulseKeyValueList: View {
     let pairs: [(String, String)]
 
     var body: some View {
-        VStack(spacing: 0) {
+        PulseGroup {
             ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
                 PulseKeyValueRow(label: pair.0, value: pair.1)
                 if index < pairs.count - 1 {
-                    PulseDivider()
+                    PulseDivider(leadingInset: 14)
                 }
             }
         }
@@ -181,7 +235,7 @@ struct PulseKeyValueList: View {
 
 // MARK: - Controls
 
-/// Monochrome chip: gray when off, solid primary when on. Used for filters and tabs everywhere.
+/// Soft surface when inactive, Clear Sky Blue when active.
 struct PulseChip: View {
     let title: String
     let active: Bool
@@ -191,16 +245,16 @@ struct PulseChip: View {
         Button(action: action) {
             Text(title)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
+                .foregroundStyle(active ? Color.white : PulseTheme.ink)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(active ? Color.primary : PulseTheme.surface, in: Capsule())
+                .background(active ? PulseTheme.accent : PulseTheme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
     }
 }
 
-/// Accent text action. The only action style besides the power switch and the send button.
+/// Accent text action.
 struct PulseLinkButton: View {
     let title: String
     var systemImage: String? = nil
@@ -222,12 +276,12 @@ struct PulseLinkButton: View {
     }
 }
 
-/// Solid capsule for the primary action on a screen (e.g. Send / Start).
+/// Solid capsule for the primary action on a screen (e.g. Send / Start / Add).
 struct PulsePrimaryButton: View {
     let title: String
     var systemImage: String? = nil
-    var fill: Color = .primary
-    var foreground: Color = Color(.systemBackground)
+    var fill: Color = PulseTheme.accent
+    var foreground: Color = .white
     var isLoading: Bool = false
     let action: () -> Void
 
@@ -254,28 +308,28 @@ struct PulsePrimaryButton: View {
     }
 }
 
-/// Big rounded number with a small caption, as on the capture screen.
+/// Rounded number with a quiet caption.
 struct PulseMetric: View {
     let value: String
     let label: String
-    var color: Color = .primary
+    var color: Color = PulseTheme.ink
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
         }
     }
 }
 
-/// Tinted notice for errors / warnings (color only because it carries meaning).
+/// Tinted notice for errors / warnings.
 struct PulseNotice<Extra: View>: View {
     let systemImage: String
     let text: String
@@ -296,7 +350,7 @@ struct PulseNotice<Extra: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -309,9 +363,8 @@ extension PulseNotice where Extra == EmptyView {
     }
 }
 
-// MARK: - Legacy helpers kept for compatibility
+// MARK: - Helpers
 
-/// Flat gray block.
 struct MinimalistCard<Content: View>: View {
     let content: Content
 
@@ -330,15 +383,14 @@ struct ToastBanner: View {
     var body: some View {
         Text(message)
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Color(.systemBackground))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(Color.primary.opacity(0.88), in: Capsule())
+            .background(PulseTheme.ink.opacity(0.92), in: Capsule())
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
-/// Settings-style row label: small gray symbol + title.
 struct SettingRowLabel: View {
     let title: String
     let systemImage: String
@@ -347,10 +399,10 @@ struct SettingRowLabel: View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .regular))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
                 .frame(width: 22)
             Text(title)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
         }
     }
 }
@@ -358,7 +410,7 @@ struct SettingRowLabel: View {
 // MARK: - Modifiers
 
 extension View {
-    /// Plain white list, used by every list screen.
+    /// Clean white list used by Capture, History, and SessionDetail.
     func pulseListStyle() -> some View {
         self
             .listStyle(.plain)
@@ -366,26 +418,59 @@ extension View {
             .background(PulseTheme.background)
     }
 
-    /// Standard list row: 20pt side margins, full-width hairline separator.
+    /// Standard list row (plain).
     func pulseListRow(vertical: CGFloat = 10) -> some View {
         self
             .listRowInsets(EdgeInsets(top: vertical, leading: PulseTheme.inset, bottom: vertical, trailing: PulseTheme.inset))
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
-    /// Gray rounded block for code, previews and grouped content.
+    /// Tonal rounded-14 grouped row inside a virtualized List, matching `PulseGroup` visually
+    /// while preserving native SwiftUI swipe actions and disclosure chevrons.
+    func pulseGroupedRow(isFirst: Bool, isLast: Bool, vertical: CGFloat = 11) -> some View {
+        self
+            .listRowInsets(EdgeInsets(
+                top: vertical,
+                leading: PulseTheme.inset + 14,
+                bottom: vertical,
+                trailing: PulseTheme.inset + 14
+            ))
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: isFirst ? 14 : 0,
+                    bottomLeadingRadius: isLast ? 14 : 0,
+                    bottomTrailingRadius: isLast ? 14 : 0,
+                    topTrailingRadius: isFirst ? 14 : 0,
+                    style: .continuous
+                )
+                .fill(PulseTheme.surface)
+                .padding(.horizontal, PulseTheme.inset)
+                .overlay(alignment: .bottom) {
+                    if !isLast {
+                        Rectangle()
+                            .fill(PulseTheme.hairline)
+                            .frame(height: 0.5)
+                            .padding(.leading, PulseTheme.inset + 14)
+                            .padding(.trailing, PulseTheme.inset)
+                    }
+                }
+            )
+    }
+
+    /// Soft rounded block for code, previews and grouped content.
     func pulseBlock(padding: CGFloat = 12) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// Gray rounded input field.
+    /// Soft rounded input field.
     func pulseInput() -> some View {
         self
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

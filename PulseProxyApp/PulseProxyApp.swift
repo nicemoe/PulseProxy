@@ -1,5 +1,6 @@
 import Darwin
 import SwiftUI
+import UIKit
 
 @main
 struct PulseProxyApp: App {
@@ -14,6 +15,12 @@ struct PulseProxyApp: App {
             _ = setrlimit(RLIMIT_NOFILE, &limit)
         }
 
+        // Apply softer charcoal ink to navigation titles instead of harsh pure black
+        let inkColor = UIColor(PulseTheme.ink)
+        let navAppearance = UINavigationBar.appearance()
+        navAppearance.largeTitleTextAttributes = [.foregroundColor: inkColor]
+        navAppearance.titleTextAttributes = [.foregroundColor: inkColor]
+
         // Ensure Root CA is initialized on first launch so HTTPS setup is instant
         _ = try? CertificateAuthority.shared.ensureRootCA()
     }
@@ -22,6 +29,7 @@ struct PulseProxyApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(vpnManager)
+                .foregroundStyle(PulseTheme.ink)
                 .tint(PulseTheme.accent)
         }
     }

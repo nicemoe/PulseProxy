@@ -20,26 +20,33 @@ struct CaptureHomeView: View {
                         statusHeader
                             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 14, trailing: 20))
                             .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
 
                         quickFilterStrip
                             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
                             .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
+                    .listSectionSeparator(.hidden)
 
                     if viewModel.flows.isEmpty {
                         emptyStateView
                             .listRowInsets(rowInsets)
                             .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     } else {
                         Section {
-                            ForEach(viewModel.flows) { flow in
+                            ForEach(Array(viewModel.flows.enumerated()), id: \.element.id) { idx, flow in
                                 NavigationLink(value: flow.id) {
                                     FlowRowView(
                                         flow: flow,
                                         isReplaying: viewModel.isReplayingFlowId == flow.id
                                     )
                                 }
-                                .pulseListRow()
+                                .pulseGroupedRow(
+                                    isFirst: idx == 0,
+                                    isLast: idx == viewModel.flows.count - 1
+                                )
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     Button {
                                         viewModel.quickReplay(flow)
@@ -78,6 +85,7 @@ struct CaptureHomeView: View {
                             )
                             .padding(.horizontal, 4)
                         }
+                        .listSectionSeparator(.hidden)
                     }
                 }
                 .pulseListStyle()
@@ -130,7 +138,7 @@ struct CaptureHomeView: View {
                     .accessibilityLabel("筛选")
                 }
             }
-            .tint(.primary)
+            .tint(PulseTheme.accent)
             .navigationDestination(for: String.self) { flowId in
                 FlowDetailView(flowId: flowId)
             }
@@ -188,11 +196,11 @@ struct CaptureHomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 7) {
                             Circle()
-                                .fill(vpnManager.isRunning ? PulseTheme.live : Color(.tertiaryLabel))
+                                .fill(vpnManager.isRunning ? PulseTheme.live : PulseTheme.inkTertiary)
                                 .frame(width: 7, height: 7)
                             Text(headline)
                                 .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(PulseTheme.ink)
                         }
 
                         if vpnManager.isRunning, let start = vpnManager.connectedDate {
@@ -201,12 +209,12 @@ struct CaptureHomeView: View {
                                 Text("已运行 \(formatElapsed(elapsed))")
                                     .font(.footnote)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(PulseTheme.inkSecondary)
                             }
                         } else {
                             Text("点击右侧开始捕获 HTTP / HTTPS")
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(PulseTheme.inkSecondary)
                         }
                     }
 
@@ -224,17 +232,17 @@ struct CaptureHomeView: View {
                     statColumn(
                         value: viewModel.stats.total,
                         label: "已捕获",
-                        color: .primary
+                        color: PulseTheme.ink
                     )
                     statColumn(
                         value: viewModel.stats.decrypted,
                         label: "已解密",
-                        color: viewModel.stats.decrypted > 0 ? PulseTheme.live : .primary
+                        color: viewModel.stats.decrypted > 0 ? PulseTheme.live : PulseTheme.ink
                     )
                     statColumn(
                         value: viewModel.stats.errors,
                         label: "异常",
-                        color: viewModel.stats.errors > 0 ? .orange : .primary
+                        color: viewModel.stats.errors > 0 ? Color.orange : PulseTheme.ink
                     )
                 }
                 .padding(.horizontal, 16)
@@ -254,10 +262,10 @@ struct CaptureHomeView: View {
                                 .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
                             Text(trusted ? "根证书已信任" : "根证书未信任，去配置")
                                 .font(.footnote)
-                                .foregroundStyle(trusted ? Color.secondary : Color.orange)
+                                .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(PulseTheme.inkTertiary)
                         }
                     }
                     .buttonStyle(.plain)
@@ -306,7 +314,7 @@ struct CaptureHomeView: View {
         return vpnManager.isRunning ? "正在抓包" : "准备就绪"
     }
 
-    /// Flat capsule power toggle: crisp, balanced, no shadow or halo.
+    /// Flat capsule power toggle: Sky Blue when idle, Emerald when running.
     private var powerToggleButton: some View {
         let running = vpnManager.isRunning
 
@@ -317,7 +325,7 @@ struct CaptureHomeView: View {
             HStack(spacing: 6) {
                 if vpnManager.isTransitioning {
                     ProgressView()
-                        .tint(running ? .white : Color(.systemBackground))
+                        .tint(Color.white)
                         .controlSize(.mini)
                 } else {
                     Image(systemName: "power")
@@ -326,11 +334,11 @@ struct CaptureHomeView: View {
                 Text(running ? "停止" : "开始")
                     .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(running ? Color.white : Color(.systemBackground))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 16)
             .frame(height: 36)
             .background(
-                running ? PulseTheme.live : Color.primary,
+                running ? PulseTheme.live : PulseTheme.accent,
                 in: Capsule()
             )
             .animation(.easeInOut(duration: 0.18), value: running)
@@ -350,7 +358,7 @@ struct CaptureHomeView: View {
                 .minimumScaleFactor(0.6)
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -409,13 +417,13 @@ struct CaptureHomeView: View {
         VStack(spacing: 10) {
             Text(viewModel.query.hasActiveFilters ? "没有符合条件的请求" : "暂无请求")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PulseTheme.ink)
 
             Text(viewModel.query.hasActiveFilters
                  ? "修改关键词或清除筛选条件"
                  : "开启抓包后切换到 Safari 或目标 App")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(PulseTheme.inkSecondary)
                 .multilineTextAlignment(.center)
 
             if !viewModel.query.hasActiveFilters {

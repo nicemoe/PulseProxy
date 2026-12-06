@@ -47,14 +47,18 @@ struct FilterSheetView: View {
                     }
 
                     PulseSection(title: "其他") {
-                        VStack(spacing: 0) {
+                        PulseGroup {
                             Toggle("仅 HTTPS", isOn: $query.httpsOnly)
-                                .tint(Color.green)
-                                .padding(.vertical, 8)
-                            PulseDivider()
+                                .foregroundStyle(PulseTheme.ink)
+                                .tint(PulseTheme.live)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                            PulseDivider(leadingInset: 14)
                             Toggle("仅重放请求", isOn: $query.replayedOnly)
-                                .tint(Color.green)
-                                .padding(.vertical, 8)
+                                .foregroundStyle(PulseTheme.ink)
+                                .tint(PulseTheme.live)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
                         }
                     }
 
@@ -74,7 +78,7 @@ struct FilterSheetView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                         .fontWeight(.semibold)
-                        .tint(.primary)
+                        .foregroundStyle(PulseTheme.accent)
                 }
             }
         }
