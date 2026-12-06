@@ -151,18 +151,17 @@ struct CaptureHomeView: View {
                     Button {
                         showNewComposer = true
                     } label: {
-                        Image(systemName: "arrow.clockwise.circle")
-                            .foregroundStyle(PulseTheme.accent)
+                        PulseToolbarCircleIcon(systemImage: "arrow.clockwise")
                     }
                     .accessibilityLabel("重放 / 新建调试请求")
 
                     Button {
                         viewModel.isShowingFilterSheet = true
                     } label: {
-                        Image(systemName: viewModel.query.hasActiveFilters
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
-                            .foregroundStyle(PulseTheme.accent)
+                        PulseToolbarCircleIcon(
+                            systemImage: "line.3.horizontal.decrease",
+                            active: viewModel.query.hasActiveFilters
+                        )
                     }
                     .accessibilityLabel("筛选")
                 }

@@ -267,6 +267,24 @@ struct PulseChip: View {
     }
 }
 
+/// Uniform circular toolbar icon: soft Sky Blue tinted circle (solid Sky Blue when active),
+/// keeping every top-right action button visually identical across all tabs and detail views.
+struct PulseToolbarCircleIcon: View {
+    let systemImage: String
+    var active: Bool = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(active ? PulseTheme.accent : PulseTheme.accent.opacity(0.11))
+                .frame(width: 30, height: 30)
+            Image(systemName: systemImage)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(active ? Color.white : PulseTheme.accent)
+        }
+    }
+}
+
 /// Accent text action.
 struct PulseLinkButton: View {
     let title: String

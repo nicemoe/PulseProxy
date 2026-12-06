@@ -33,10 +33,10 @@ struct HistoryHomeView: View {
                     Button {
                         viewModel.isShowingFilterSheet = true
                     } label: {
-                        Image(systemName: viewModel.query.hasActiveFilters
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
-                            .foregroundStyle(PulseTheme.accent)
+                        PulseToolbarCircleIcon(
+                            systemImage: "line.3.horizontal.decrease",
+                            active: viewModel.query.hasActiveFilters
+                        )
                     }
                     .accessibilityLabel("筛选")
                 }

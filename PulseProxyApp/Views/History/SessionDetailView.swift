@@ -88,8 +88,7 @@ struct SessionDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let harExportURL {
                     ShareLink(item: harExportURL) {
-                        Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(PulseTheme.accent)
+                        PulseToolbarCircleIcon(systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel("导出 HAR")
                 }
@@ -97,10 +96,10 @@ struct SessionDetailView: View {
                 Button {
                     showFilterSheet = true
                 } label: {
-                    Image(systemName: query.hasActiveFilters
-                          ? "line.3.horizontal.decrease.circle.fill"
-                          : "line.3.horizontal.decrease.circle")
-                        .foregroundStyle(PulseTheme.accent)
+                    PulseToolbarCircleIcon(
+                        systemImage: "line.3.horizontal.decrease",
+                        active: query.hasActiveFilters
+                    )
                 }
             }
         }
