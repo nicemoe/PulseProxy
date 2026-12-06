@@ -712,6 +712,10 @@ public final class CertificateAuthority: @unchecked Sendable {
 
     private func writeProtected(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: url, options: [.atomic])
+        #endif
     }
 }

@@ -167,7 +167,7 @@ enum HTTPParser {
         var hasConnectionHeader = false
         for header in headers {
             let lower = header.name.lowercased()
-            if lower == "proxy-connection" || lower == "proxy-authorization" { continue }
+            if lower == "proxy-connection" || lower == "proxy-authorization" || lower == "expect" { continue }
             if lower == "connection" {
                 hasConnectionHeader = true
                 if forceCloseConnection {

@@ -24,6 +24,33 @@ jobs:
           xcodebuild -version
           xcodebuild -list -project PulseProxy.xcodeproj
 
+      - name: Run Live HTTP & HTTPS MITM Proxy E2E Test (curl)
+        run: |
+          # Create unlocked temporary keychain on macOS runner for SecIdentity testing
+          security create-keychain -p ci_pass /tmp/pulse_ci.keychain
+          security set-keychain-settings -lut 21600 /tmp/pulse_ci.keychain
+          security unlock-keychain -p ci_pass /tmp/pulse_ci.keychain
+          security list-keychains -d user -s /tmp/pulse_ci.keychain
+          security default-keychain -d user -s /tmp/pulse_ci.keychain
+
+          swiftc -O \
+            Shared/Config/AppConfig.swift \
+            Shared/Models/CapturedFlow.swift \
+            Shared/Models/ProxySettings.swift \
+            Shared/Models/TunnelIPC.swift \
+            Shared/Storage/CaptureDatabase.swift \
+            Shared/Crypto/ASN1DER.swift \
+            Shared/Crypto/CertificateAuthority.swift \
+            Shared/Utilities/CompressionHelper.swift \
+            PulseProxyApp/Proxy/HTTPParser.swift \
+            PulseProxyApp/Proxy/FlowRecorder.swift \
+            PulseProxyApp/Proxy/MITMProxyServer.swift \
+            Tests/ProxyE2EHarness.swift \
+            -lsqlite3 -lcompression \
+            -o /tmp/pulse_e2e_test
+
+          /tmp/pulse_e2e_test
+
       - name: Build for iOS Simulator (compile check)
         run: |
           xcodebuild build \

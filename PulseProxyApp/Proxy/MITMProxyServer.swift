@@ -488,6 +488,13 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
 
         let connectStart = Date()
         var accepted = false
+        var bridgeHandedOver = false
+        var pipeStarted = false
+
+        let finishIfBothReady = { [weak self] in
+            guard let self, bridgeHandedOver && pipeStarted else { return }
+            self.finish(cancelClient: false)
+        }
 
         ephemeralListener.newConnectionHandler = { [weak self] decryptedClient in
             guard let self else {
@@ -520,6 +527,8 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 using: upstreamParams
             )
 
+            // Use a fresh serial queue for the bridge so decryptedClient/upstream never contend with TCPPipe
+            let bridgeQueue = DispatchQueue(label: "com.pulseproxy.proxy.bridge")
             let bridge = HTTPTransactionBridge(
                 client: decryptedClient,
                 upstream: upstream,
@@ -529,7 +538,7 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                 isHTTPS: true,
                 isDecrypted: true,
                 recorder: self.recorder,
-                queue: self.queue,
+                queue: bridgeQueue,
                 registry: self.registry,
                 initialClientData: Data(),
                 onHandshakeFailure: { [recorder = self.recorder] tlsError in
@@ -553,8 +562,11 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
             )
             self.registry.retain(bridge)
             bridge.start()
-            // Handler's job is done once decryptedClient is handed to bridge
-            self.finish(cancelClient: false)
+
+            // IMPORTANT: Do NOT release `self` until loopbackClient has ALSO sent `200 Connection Established`
+            // and started TCPPipe — otherwise `self` gets deallocated before Safari receives `200 OK`!
+            bridgeHandedOver = true
+            finishIfBothReady()
         }
 
         ephemeralListener.stateUpdateHandler = { [weak self] state in
@@ -572,15 +584,18 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
                     switch loopState {
                     case .ready:
                         loopbackClient.stateUpdateHandler = nil
+                        let clientConn = self.client
                         let ok = Data("HTTP/1.1 200 Connection Established\r\nProxy-Agent: Pulse\r\n\r\n".utf8)
-                        self.client.send(content: ok, completion: .contentProcessed { sendErr in
+                        clientConn.send(content: ok, completion: .contentProcessed { [weak self] sendErr in
                             if sendErr != nil {
                                 loopbackClient.cancel()
                                 ephemeralListener.cancel()
-                                self.finish(cancelClient: true)
+                                self?.finish(cancelClient: true)
                                 return
                             }
-                            TCPPipe.connect(self.client, loopbackClient)
+                            TCPPipe.connect(clientConn, loopbackClient)
+                            pipeStarted = true
+                            finishIfBothReady()
                         })
                     case .failed:
                         loopbackClient.stateUpdateHandler = nil
@@ -729,6 +744,11 @@ private final class HTTPTransactionBridge: @unchecked Sendable {
             case .ready:
                 self.upstreamReady = true
                 self.beginIfReady()
+            case .waiting(let err):
+                if !self.completedAnyRequest {
+                    self.onHandshakeFailure?("上游连接不可达: \(err.localizedDescription)")
+                }
+                self.teardown()
             case .failed(let err):
                 if !self.completedAnyRequest {
                     self.onHandshakeFailure?("上游连接失败: \(err.localizedDescription)")
