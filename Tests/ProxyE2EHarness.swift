@@ -80,7 +80,15 @@ struct ProxyE2EHarness {
         // Test 3: socket leak regression. Each HTTPS MITM request used to leak several sockets,
         // which on iOS (soft limit ~256 fds) quickly led to EMFILE "Too many open files".
         func openFDCount() -> Int {
-            (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+            // Count only sockets, so harness pipes/files can't be mistaken for proxy leaks.
+            guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd") else { return -1 }
+            var sockets = 0
+            for e in entries {
+                guard let fd = Int32(e) else { continue }
+                var st = stat()
+                if fstat(fd, &st) == 0 && (st.st_mode & S_IFMT) == S_IFSOCK { sockets += 1 }
+            }
+            return sockets
         }
         Thread.sleep(forTimeInterval: 1.0)
         let fdBefore = openFDCount()
@@ -134,17 +142,28 @@ struct ProxyE2EHarness {
     }
 
     static func runCurl(_ args: [String]) -> (exitCode: Int32, stdout: String, stderr: String) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-        proc.arguments = args
-        let outPipe = Pipe()
-        let errPipe = Pipe()
-        proc.standardOutput = outPipe
-        proc.standardError = errPipe
-        try! proc.run()
-        proc.waitUntilExit()
-        let out = String(data: outPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return (proc.terminationStatus, out, err)
+        // autoreleasepool + explicit close: otherwise the harness itself leaks the 2 pipe read
+        // handles per curl invocation (no run loop drains autoreleased FileHandles here),
+        // which would be mis-reported as a proxy socket leak.
+        autoreleasepool {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+            proc.arguments = args
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            try! proc.run()
+            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+            try? outPipe.fileHandleForReading.close()
+            try? errPipe.fileHandleForReading.close()
+            try? outPipe.fileHandleForWriting.close()
+            try? errPipe.fileHandleForWriting.close()
+            let out = String(data: outData, encoding: .utf8) ?? ""
+            let err = String(data: errData, encoding: .utf8) ?? ""
+            return (proc.terminationStatus, out, err)
+        }
     }
 }
