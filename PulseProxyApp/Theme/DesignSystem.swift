@@ -1,13 +1,21 @@
 import SwiftUI
 
-/// Minimal design tokens: flat surfaces, no borders/shadows, color only where it carries meaning.
+// MARK: - Tokens
+//
+// One visual language for every screen:
+//  - white page, 20pt side margins
+//  - gray footnote section headers, hairline-separated rows
+//  - big rounded numbers for key figures
+//  - monochrome chips for filters / tabs
+//  - accent-colored text links for actions (no colored button blocks)
+//  - gray blocks only for code, inputs and notices
+
 enum PulseTheme {
     static let accent = Color(red: 0.15, green: 0.39, blue: 0.92)
-    /// Subtle gray block used for grouped content, inputs and chips.
     static let surface = Color(.secondarySystemBackground)
-    /// Page background.
     static let background = Color(.systemBackground)
     static let hairline = Color(.separator).opacity(0.5)
+    static let inset: CGFloat = 20
 
     static func methodColor(_ method: String) -> Color {
         switch method.uppercased() {
@@ -33,7 +41,8 @@ enum PulseTheme {
     }
 }
 
-/// Colored monospaced text, no background block.
+// MARK: - Badges
+
 struct MethodBadge: View {
     let method: String
 
@@ -70,7 +79,212 @@ struct TagPill: View {
     }
 }
 
-/// Flat gray block. No border, no shadow.
+// MARK: - Structure
+
+struct PulseSectionHeader: View {
+    let title: String
+    var trailing: String? = nil
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            if let trailing {
+                Text(trailing).monospacedDigit()
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .textCase(nil)
+    }
+}
+
+/// Header + content, used in scroll-view (non-List) screens.
+struct PulseSection<Content: View>: View {
+    let title: String
+    var trailing: String? = nil
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PulseSectionHeader(title: title, trailing: trailing)
+                .padding(.bottom, 2)
+            content
+        }
+    }
+}
+
+struct PulseDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(PulseTheme.hairline)
+            .frame(height: 0.5)
+    }
+}
+
+struct PulseKeyValueRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value)
+                .font(.system(.subheadline, design: .monospaced))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, 11)
+    }
+}
+
+/// Key/value rows separated by hairlines.
+struct PulseKeyValueList: View {
+    let pairs: [(String, String)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
+                PulseKeyValueRow(label: pair.0, value: pair.1)
+                if index < pairs.count - 1 {
+                    PulseDivider()
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Controls
+
+/// Monochrome chip: gray when off, solid primary when on. Used for filters and tabs everywhere.
+struct PulseChip: View {
+    let title: String
+    let active: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(active ? Color.primary : PulseTheme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Accent text action. The only action style besides the power switch and the send button.
+struct PulseLinkButton: View {
+    let title: String
+    var systemImage: String? = nil
+    var color: Color = PulseTheme.accent
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                }
+                Text(title)
+            }
+            .font(.subheadline)
+            .foregroundStyle(color)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Solid monochrome capsule for the single primary action on a screen (e.g. Send).
+struct PulsePrimaryButton: View {
+    let title: String
+    var isLoading: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isLoading {
+                    ProgressView()
+                        .tint(Color(.systemBackground))
+                        .controlSize(.mini)
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(Color(.systemBackground))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8)
+            .background(Color.primary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Big rounded number with a small caption, as on the capture screen.
+struct PulseMetric: View {
+    let value: String
+    let label: String
+    var color: Color = .primary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Tinted notice for errors / warnings (color only because it carries meaning).
+struct PulseNotice<Extra: View>: View {
+    let systemImage: String
+    let text: String
+    var tint: Color = .red
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(tint)
+                Text(text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(tint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            extra
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+extension PulseNotice where Extra == EmptyView {
+    init(systemImage: String, text: String, tint: Color = .red) {
+        self.systemImage = systemImage
+        self.text = text
+        self.tint = tint
+        self.extra = EmptyView()
+    }
+}
+
+// MARK: - Legacy helpers kept for compatibility
+
+/// Flat gray block.
 struct MinimalistCard<Content: View>: View {
     let content: Content
 
@@ -79,10 +293,7 @@ struct MinimalistCard<Content: View>: View {
     }
 
     var body: some View {
-        content
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        content.pulseBlock(padding: 16)
     }
 }
 
@@ -114,5 +325,40 @@ struct SettingRowLabel: View {
             Text(title)
                 .foregroundStyle(.primary)
         }
+    }
+}
+
+// MARK: - Modifiers
+
+extension View {
+    /// Plain white list, used by every list screen.
+    func pulseListStyle() -> some View {
+        self
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(PulseTheme.background)
+    }
+
+    /// Standard list row: 20pt side margins, full-width hairline separator.
+    func pulseListRow(vertical: CGFloat = 10) -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: vertical, leading: PulseTheme.inset, bottom: vertical, trailing: PulseTheme.inset))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    /// Gray rounded block for code, previews and grouped content.
+    func pulseBlock(padding: CGFloat = 12) -> some View {
+        self
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// Gray rounded input field.
+    func pulseInput() -> some View {
+        self
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

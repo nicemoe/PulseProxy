@@ -86,18 +86,9 @@ struct HistoryHomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(SearchScope.allCases) { scope in
-                    let active = viewModel.query.scope == scope
-                    Button {
+                    PulseChip(title: scope.rawValue, active: viewModel.query.scope == scope) {
                         viewModel.query.scope = scope
-                    } label: {
-                        Text(scope.rawValue)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(active ? Color.primary : PulseTheme.surface, in: Capsule())
                     }
-                    .buttonStyle(.plain)
                 }
 
                 if viewModel.query.hasActiveFilters {
@@ -201,10 +192,7 @@ struct HistoryHomeView: View {
     }
 
     private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .textCase(nil)
+        PulseSectionHeader(title: text)
             .padding(.horizontal, 4)
     }
 

@@ -5,84 +5,86 @@ struct FilterSheetView: View {
     @Binding var query: FlowSearchQuery
 
     private let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT"]
+    private let chipColumns = [GridItem(.adaptive(minimum: 92), spacing: 6, alignment: .leading)]
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("搜索范围") {
-                    Picker("搜索字段", selection: $query.scope) {
-                        ForEach(SearchScope.allCases) { scope in
-                            Text(scope.rawValue).tag(scope)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    PulseSection(title: "搜索范围") {
+                        chipGrid {
+                            ForEach(SearchScope.allCases) { scope in
+                                PulseChip(title: scope.rawValue, active: query.scope == scope) {
+                                    query.scope = scope
+                                }
+                            }
                         }
                     }
-                    .pickerStyle(.segmented)
-                }
 
-                Section("HTTP 方法") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76))], spacing: 8) {
-                        methodButton(title: "全部", value: nil)
-                        ForEach(methods, id: \.self) { m in
-                            methodButton(title: m, value: m)
+                    PulseSection(title: "方法") {
+                        chipGrid {
+                            PulseChip(title: "全部", active: query.method == nil) { query.method = nil }
+                            ForEach(methods, id: \.self) { m in
+                                PulseChip(title: m, active: query.method == m) { query.method = m }
+                            }
                         }
                     }
-                    .padding(.vertical, 4)
-                }
 
-                Section("状态码") {
-                    Picker("响应状态", selection: $query.status) {
-                        ForEach(StatusFilter.allCases) { s in
-                            Text(s.rawValue).tag(s)
+                    PulseSection(title: "状态码") {
+                        chipGrid {
+                            ForEach(StatusFilter.allCases) { s in
+                                PulseChip(title: s.rawValue, active: query.status == s) { query.status = s }
+                            }
                         }
                     }
-                }
 
-                Section("内容类型") {
-                    Picker("Content-Type", selection: $query.contentType) {
-                        ForEach(ContentTypeFilter.allCases) { ct in
-                            Text(ct.rawValue).tag(ct)
+                    PulseSection(title: "内容类型") {
+                        chipGrid {
+                            ForEach(ContentTypeFilter.allCases) { ct in
+                                PulseChip(title: ct.rawValue, active: query.contentType == ct) { query.contentType = ct }
+                            }
                         }
                     }
-                }
 
-                Section("属性") {
-                    Toggle("仅显示 HTTPS", isOn: $query.httpsOnly)
-                    Toggle("仅显示重放请求", isOn: $query.replayedOnly)
-                }
+                    PulseSection(title: "其他") {
+                        VStack(spacing: 0) {
+                            Toggle("仅 HTTPS", isOn: $query.httpsOnly)
+                                .tint(Color.green)
+                                .padding(.vertical, 8)
+                            PulseDivider()
+                            Toggle("仅重放请求", isOn: $query.replayedOnly)
+                                .tint(Color.green)
+                                .padding(.vertical, 8)
+                        }
+                    }
 
-                Section {
-                    Button("重置全部筛选条件", role: .destructive) {
+                    PulseLinkButton(title: "重置全部条件", color: .red) {
                         let keepSession = query.sessionId
                         query = FlowSearchQuery(sessionId: keepSession, limit: query.limit)
                     }
                 }
+                .padding(.horizontal, PulseTheme.inset)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
-            .navigationTitle("高级筛选")
+            .background(PulseTheme.background)
+            .navigationTitle("筛选")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                         .fontWeight(.semibold)
+                        .tint(.primary)
                 }
             }
         }
         .presentationDetents([.medium, .large])
     }
 
-    private func methodButton(title: String, value: String?) -> some View {
-        let selected = query.method == value
-        return Button {
-            query.method = value
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .foregroundStyle(selected ? .white : .primary)
-                .background(
-                    selected ? PulseTheme.accent : Color(.tertiarySystemFill),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+    private func chipGrid<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        LazyVGrid(columns: chipColumns, alignment: .leading, spacing: 8) {
+            content()
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 4)
     }
 }

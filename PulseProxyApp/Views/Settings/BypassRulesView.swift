@@ -7,44 +7,61 @@ struct BypassRulesView: View {
     var body: some View {
         List {
             Section {
-                HStack {
-                    TextField("例如 *.bank.com 或 auth.example.com", text: $newHost)
-                        .font(.system(size: 13, design: .monospaced))
+                HStack(spacing: 12) {
+                    TextField("例如 *.bank.com", text: $newHost)
+                        .font(.system(size: 15, design: .monospaced))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit { addHost() }
+                        .pulseInput()
 
-                    Button("添加") {
+                    PulseLinkButton(title: "添加") {
                         addHost()
                     }
-                    .font(.subheadline.weight(.semibold))
                     .disabled(newHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                .pulseListRow()
+                .listRowSeparator(.hidden)
             } header: {
-                Text("添加直通域名")
+                PulseSectionHeader(title: "添加")
             } footer: {
-                Text("匹配白名单的域名将跳过 HTTPS 中间人解密并直接透传 TCP 隧道，适用于开启了 SSL Pinning 的系统服务或第三方 App。支持前导通配符（如 *.apple.com）。")
-            }
-
-            Section("当前白名单 (\(viewModel.settings.bypassHosts.count))") {
-                ForEach(viewModel.settings.bypassHosts, id: \.self) { host in
-                    Text(host)
-                        .font(.system(size: 13, design: .monospaced))
-                }
-                .onDelete { offsets in
-                    viewModel.removeBypassHosts(at: offsets)
-                }
+                Text("这些域名不做 HTTPS 解密，直接放行，适合锁定了证书的 App。支持 *.example.com 通配。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 8)
             }
 
             Section {
-                Button("恢复默认系统白名单") {
+                if viewModel.settings.bypassHosts.isEmpty {
+                    Text("暂无")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .pulseListRow()
+                } else {
+                    ForEach(viewModel.settings.bypassHosts, id: \.self) { host in
+                        Text(host)
+                            .font(.system(size: 15, design: .monospaced))
+                            .pulseListRow()
+                    }
+                    .onDelete { offsets in
+                        viewModel.removeBypassHosts(at: offsets)
+                    }
+                }
+            } header: {
+                PulseSectionHeader(title: "直通域名", trailing: "\(viewModel.settings.bypassHosts.count)")
+            }
+
+            Section {
+                PulseLinkButton(title: "恢复默认列表") {
                     viewModel.settings.bypassHosts = ProxySettings.defaultBypassHosts
                     viewModel.saveSettings()
                 }
+                .pulseListRow()
+                .listRowSeparator(.hidden)
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("HTTPS 直通白名单")
+        .pulseListStyle()
+        .navigationTitle("直通域名")
         .navigationBarTitleDisplayMode(.inline)
     }
 

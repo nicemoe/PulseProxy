@@ -21,6 +21,8 @@ struct SettingsHomeView: View {
                     Toggle(isOn: $viewModel.settings.enableHTTPSDecryption) {
                         SettingRowLabel(title: "HTTPS 解密", systemImage: "lock.open")
                     }
+                    .tint(Color.green)
+                    .pulseListRow(vertical: 8)
                     .onChange(of: viewModel.settings.enableHTTPSDecryption) { _, _ in
                         viewModel.saveSettings()
                     }
@@ -35,21 +37,22 @@ struct SettingsHomeView: View {
                             SettingRowLabel(title: "根证书", systemImage: "checkmark.seal")
                         }
                     }
+                    .pulseListRow()
 
                     NavigationLink {
                         BypassRulesView(viewModel: viewModel)
                     } label: {
                         LabeledContent {
-                            Text("\(viewModel.settings.bypassHosts.count)")
-                                .monospacedDigit()
+                            Text("\(viewModel.settings.bypassHosts.count)").monospacedDigit()
                         } label: {
                             SettingRowLabel(title: "直通域名", systemImage: "arrow.left.arrow.right")
                         }
                     }
+                    .pulseListRow()
                 } header: {
-                    Text("HTTPS")
+                    PulseSectionHeader(title: "HTTPS")
                 } footer: {
-                    Text("开启后通过本机根证书解密 HTTPS 流量。直通域名只记录连接，不解密内容。")
+                    footer("开启后通过本机根证书解密 HTTPS 流量。直通域名只记录连接，不解密内容。")
                 }
 
                 // MARK: Debug
@@ -57,6 +60,8 @@ struct SettingsHomeView: View {
                     Toggle(isOn: $viewModel.settings.allowInsecureUpstreamTLS) {
                         SettingRowLabel(title: "忽略服务器证书错误", systemImage: "exclamationmark.shield")
                     }
+                    .tint(Color.green)
+                    .pulseListRow(vertical: 8)
                     .onChange(of: viewModel.settings.allowInsecureUpstreamTLS) { _, _ in
                         viewModel.saveSettings()
                     }
@@ -68,6 +73,8 @@ struct SettingsHomeView: View {
                     } label: {
                         SettingRowLabel(title: "Body 保存上限", systemImage: "doc.text")
                     }
+                    .tint(Color.secondary)
+                    .pulseListRow(vertical: 8)
                     .onChange(of: viewModel.settings.maxStoredBodyBytes) { _, _ in
                         viewModel.saveSettings()
                     }
@@ -75,60 +82,50 @@ struct SettingsHomeView: View {
                     Button {
                         showNewComposer = true
                     } label: {
-                        SettingRowLabel(title: "构造请求", systemImage: "square.and.pencil")
+                        HStack {
+                            SettingRowLabel(title: "构造请求", systemImage: "square.and.pencil")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .pulseListRow()
                 } header: {
-                    Text("调试")
+                    PulseSectionHeader(title: "调试")
                 } footer: {
-                    Text("「忽略服务器证书错误」用于联调使用自签名证书的测试环境。")
+                    footer("「忽略服务器证书错误」用于联调使用自签名证书的测试环境。")
                 }
 
                 // MARK: Data
                 Section {
-                    LabeledContent {
-                        Text("\(viewModel.sessionCount)").monospacedDigit()
-                    } label: {
-                        SettingRowLabel(title: "会话", systemImage: "clock")
-                    }
-                    LabeledContent {
-                        Text("\(viewModel.flowCount)").monospacedDigit()
-                    } label: {
-                        SettingRowLabel(title: "请求", systemImage: "list.bullet")
-                    }
-                    LabeledContent {
-                        Text(viewModel.formattedDBSize).monospacedDigit()
-                    } label: {
-                        SettingRowLabel(title: "占用空间", systemImage: "internaldrive")
-                    }
+                    valueRow("会话", "clock", "\(viewModel.sessionCount)")
+                    valueRow("请求", "list.bullet", "\(viewModel.flowCount)")
+                    valueRow("占用空间", "internaldrive", viewModel.formattedDBSize)
 
-                    Button(role: .destructive) {
+                    Button {
                         showClearConfirm = true
                     } label: {
                         Text("清空全部记录")
-                            .frame(maxWidth: .infinity, alignment: .center)
+                            .font(.body)
+                            .foregroundStyle(.red)
                     }
+                    .buttonStyle(.plain)
+                    .pulseListRow()
                 } header: {
-                    Text("数据")
+                    PulseSectionHeader(title: "数据")
                 }
 
                 // MARK: About
                 Section {
-                    LabeledContent {
-                        Text("127.0.0.1:\(String(AppConfig.proxyPort))").monospacedDigit()
-                    } label: {
-                        SettingRowLabel(title: "代理端口", systemImage: "network")
-                    }
-                    LabeledContent {
-                        Text("1.0.0")
-                    } label: {
-                        SettingRowLabel(title: "版本", systemImage: "info.circle")
-                    }
+                    valueRow("代理端口", "network", "127.0.0.1:\(String(AppConfig.proxyPort))")
+                    valueRow("版本", "info.circle", "1.0.0")
                 } header: {
-                    Text("关于")
+                    PulseSectionHeader(title: "关于")
                 }
             }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(.compact)
+            .pulseListStyle()
             .navigationTitle("设置")
             .onAppear {
                 viewModel.refresh()
@@ -157,5 +154,25 @@ struct SettingsHomeView: View {
     private var certStatusText: String {
         if viewModel.trustStatus.isTrusted { return "已信任" }
         return viewModel.caInfo == nil ? "未生成" : "未信任"
+    }
+
+    private func valueRow(_ title: String, _ icon: String, _ value: String) -> some View {
+        LabeledContent {
+            Text(value)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        } label: {
+            SettingRowLabel(title: title, systemImage: icon)
+        }
+        .pulseListRow()
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+            .listRowSeparator(.hidden)
     }
 }

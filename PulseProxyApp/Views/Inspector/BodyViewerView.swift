@@ -35,37 +35,19 @@ struct BodyViewerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                if let data, !data.isEmpty {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-
-                Spacer()
-
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                PulseSectionHeader(
+                    title: title,
+                    trailing: (data?.isEmpty == false)
+                        ? ByteCountFormatter.string(fromByteCount: Int64(data!.count), countStyle: .file)
+                        : nil
+                )
                 if let data, !data.isEmpty, !isImage {
-                    Picker("格式", selection: $mode) {
-                        ForEach(Mode.allCases) { m in
-                            Text(m.rawValue).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
-
-                    Button {
+                    PulseLinkButton(title: "复制") {
                         UIPasteboard.general.string = displayedText
                         onCopy?("已复制内容")
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.caption)
                     }
-                    .padding(.leading, 4)
                 }
             }
 
@@ -76,59 +58,61 @@ struct BodyViewerView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(maxHeight: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         Text("\(Int(uiImage.size.width)) × \(Int(uiImage.size.height)) px")
-                            .font(.system(.caption2, design: .monospaced))
+                            .font(.caption)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(14)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .pulseBlock(padding: 14)
                 } else {
-                    // Inline body keyword search bar
                     HStack(spacing: 6) {
+                        ForEach(Mode.allCases) { m in
+                            PulseChip(title: m.rawValue, active: mode == m) { mode = m }
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
-                        TextField("在 Body 中搜索关键词…", text: $searchText)
-                            .font(.system(size: 12, design: .monospaced))
+                        TextField("在内容中搜索", text: $searchText)
+                            .font(.system(size: 14, design: .monospaced))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         if !searchText.isEmpty {
                             Text("\(matchCount) 处")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(PulseTheme.accent)
+                                .font(.footnote)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                             Button {
                                 searchText = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(.footnote)
+                                    .foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .pulseInput()
 
                     ScrollView([.horizontal, .vertical]) {
                         Text(highlightedAttributedText)
                             .font(.system(size: 12, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
                     }
                     .frame(maxHeight: 420)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .pulseBlock()
                 }
             } else {
-                Text("无 Body 数据")
-                    .font(.footnote)
+                Text("无内容")
+                    .font(.subheadline)
                     .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.vertical, 11)
             }
         }
     }

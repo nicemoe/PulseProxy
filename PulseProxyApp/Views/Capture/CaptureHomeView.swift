@@ -39,8 +39,7 @@ struct CaptureHomeView: View {
                                         isReplaying: viewModel.isReplayingFlowId == flow.id
                                     )
                                 }
-                                .listRowInsets(rowInsets)
-                                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                                .pulseListRow()
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     Button {
                                         viewModel.quickReplay(flow)
@@ -73,22 +72,15 @@ struct CaptureHomeView: View {
                                 }
                             }
                         } header: {
-                            HStack {
-                                Text(vpnManager.isRunning ? "实时请求" : "最近抓包")
-                                Spacer()
-                                Text("\(viewModel.stats.total)")
-                                    .monospacedDigit()
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
+                            PulseSectionHeader(
+                                title: vpnManager.isRunning ? "实时请求" : "最近抓包",
+                                trailing: "\(viewModel.stats.total)"
+                            )
                             .padding(.horizontal, 4)
                         }
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(PulseTheme.background)
+                .pulseListStyle()
                 .searchable(text: $viewModel.query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索域名、路径或内容")
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
@@ -304,17 +296,7 @@ struct CaptureHomeView: View {
     }
 
     private func metric(value: Int, label: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(value)")
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        PulseMetric(value: "\(value)", label: label, color: color)
     }
 
     private func formatElapsed(_ seconds: Int) -> String {
@@ -362,15 +344,7 @@ struct CaptureHomeView: View {
 
     /// Monochrome chip: gray when off, solid primary when on.
     private func filterChip(title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(active ? Color.primary : PulseTheme.surface, in: Capsule())
-        }
-        .buttonStyle(.plain)
+        PulseChip(title: title, active: active, action: action)
     }
 
     // MARK: - Empty State
