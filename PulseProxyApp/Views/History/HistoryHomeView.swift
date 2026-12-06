@@ -9,20 +9,22 @@ struct HistoryHomeView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.isSearchMode {
-                    searchResultsList
-                } else {
-                    sessionsList
+            VStack(spacing: 0) {
+                searchBar
+                    .padding(.horizontal, PulseTheme.inset)
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
+
+                Group {
+                    if viewModel.isSearchMode {
+                        searchResultsList
+                    } else {
+                        sessionsList
+                    }
                 }
             }
             .background(PulseTheme.background)
             .navigationTitle("历史")
-            .searchable(
-                text: $viewModel.query.text,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: searchPlaceholder
-            )
             .onChange(of: viewModel.query) { _, _ in
                 viewModel.performSearch()
             }
@@ -79,6 +81,36 @@ struct HistoryHomeView: View {
         case .content: return "按请求体 / 响应体搜索"
         case .headers: return "按 Header 搜索"
         }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote)
+                .foregroundStyle(PulseTheme.inkSecondary)
+
+            TextField(searchPlaceholder, text: $viewModel.query.text)
+                .font(.subheadline)
+                .foregroundStyle(PulseTheme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+
+            if !viewModel.query.text.isEmpty {
+                Button {
+                    viewModel.query.text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(PulseTheme.inkTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Scope chips
@@ -146,6 +178,7 @@ struct HistoryHomeView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // MARK: - Sessions
@@ -188,6 +221,7 @@ struct HistoryHomeView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .refreshable {
             viewModel.reloadSessions()
         }
