@@ -10,8 +10,7 @@ struct PulseProxyApp: App {
         // several sockets per HTTPS connection, so raise it to avoid EMFILE ("Too many open files").
         var limit = rlimit()
         if getrlimit(RLIMIT_NOFILE, &limit) == 0 {
-            let target = rlim_t(8192)
-            limit.rlim_cur = limit.rlim_max == RLIM_INFINITY ? target : min(target, limit.rlim_max)
+            limit.rlim_cur = min(rlim_t(8192), limit.rlim_max)
             _ = setrlimit(RLIMIT_NOFILE, &limit)
         }
 
