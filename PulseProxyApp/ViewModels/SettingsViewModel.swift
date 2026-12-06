@@ -79,7 +79,7 @@ final class SettingsViewModel: ObservableObject {
     func clearAllHistory() {
         CaptureDatabase.shared.deleteAllData()
         refresh()
-        DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+        NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
     }
 
     var formattedDBSize: String {

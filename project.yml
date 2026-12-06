@@ -46,6 +46,7 @@ targets:
       - sdk: Network.framework
       - sdk: Security.framework
       - sdk: CryptoKit.framework
+      - sdk: AVFoundation.framework
       - sdk: libcompression.tbd
       - sdk: libsqlite3.tbd
 
@@ -77,5 +78,6 @@ targets:
       - sdk: Network.framework
       - sdk: Security.framework
       - sdk: CryptoKit.framework
+      - sdk: AVFoundation.framework
       - sdk: libcompression.tbd
       - sdk: libsqlite3.tbd

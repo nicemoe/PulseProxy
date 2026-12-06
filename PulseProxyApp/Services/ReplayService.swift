@@ -137,7 +137,9 @@ final class ReplayService: NSObject, @unchecked Sendable {
 
             if saveToHistory {
                 CaptureDatabase.shared.upsertFlow(flow)
-                DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
+                }
             }
             return flow
         } catch {
@@ -167,7 +169,9 @@ final class ReplayService: NSObject, @unchecked Sendable {
             )
             if saveToHistory {
                 CaptureDatabase.shared.upsertFlow(failedFlow)
-                DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
+                }
             }
             return failedFlow
         }

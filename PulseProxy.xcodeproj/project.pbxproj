@@ -28,7 +28,11 @@
 		2CB08C18C3A6E2C25A838807 /* CurlExporter.swift */ = {isa = PBXBuildFile; fileRef = 261BA7A32D75DCDCD2C8FDD4 /* CurlExporter.swift */; };
 		FA180D6BE3F3EB4507225329 /* JSONFormatter.swift */ = {isa = PBXBuildFile; fileRef = 3B59AA6EA36B0210C350F1B7 /* JSONFormatter.swift */; };
 		11FF3FC8C29E218A7DB2538C /* JSONFormatter.swift */ = {isa = PBXBuildFile; fileRef = 3B59AA6EA36B0210C350F1B7 /* JSONFormatter.swift */; };
+		18D2A52EBDF0C19600902D03 /* FlowRecorder.swift */ = {isa = PBXBuildFile; fileRef = F953A2CA6E77D94153DB5127 /* FlowRecorder.swift */; };
+		C6F3208D8755562E722338B3 /* HTTPParser.swift */ = {isa = PBXBuildFile; fileRef = 70FE4A2BB046BAFD80FD8029 /* HTTPParser.swift */; };
+		4819AF4064DF03CBDEA09A36 /* MITMProxyServer.swift */ = {isa = PBXBuildFile; fileRef = C6B79AD482DA2CE56E9B0B88 /* MITMProxyServer.swift */; };
 		D89D86461FA88FE5826A6C1D /* PulseProxyApp.swift */ = {isa = PBXBuildFile; fileRef = 0FFDF19C0512EC2B38442EF7 /* PulseProxyApp.swift */; };
+		D71792BDB18E8258C6CB90FD /* BackgroundKeepAlive.swift */ = {isa = PBXBuildFile; fileRef = BA5B3C1F741519AB78D13AB9 /* BackgroundKeepAlive.swift */; };
 		EE18498BF33A37A4EB05F25B /* LocalCertServer.swift */ = {isa = PBXBuildFile; fileRef = 89FE7BC74850BFEB46FFFACE /* LocalCertServer.swift */; };
 		1C9F8FBE8419529443C83D30 /* ReplayService.swift */ = {isa = PBXBuildFile; fileRef = 82F280B744CD8FA17B462535 /* ReplayService.swift */; };
 		ECC5153A079E2A7E7E992053 /* SampleTrafficService.swift */ = {isa = PBXBuildFile; fileRef = 694B86CED47350E1041337BB /* SampleTrafficService.swift */; };
@@ -51,9 +55,6 @@
 		19FDEFF5E29BAF27CA9FDFF4 /* CertificateSetupView.swift */ = {isa = PBXBuildFile; fileRef = 67E28F63264B08991DBD9A30 /* CertificateSetupView.swift */; };
 		51C543C17BB4CF8CB796AC5F /* SettingsHomeView.swift */ = {isa = PBXBuildFile; fileRef = ED46A99D838BA6051C2006A5 /* SettingsHomeView.swift */; };
 		AF0FB70BF58E2DB4501C50D9 /* PacketTunnelProvider.swift */ = {isa = PBXBuildFile; fileRef = 48AC0E1422455D79C3086A54 /* PacketTunnelProvider.swift */; };
-		2A465D176CAC67EA9C6EEDC4 /* FlowRecorder.swift */ = {isa = PBXBuildFile; fileRef = 3C8D0C1FAB14566B90894744 /* FlowRecorder.swift */; };
-		B82EB1DF87D855057CE53873 /* HTTPParser.swift */ = {isa = PBXBuildFile; fileRef = 400CA9A432D0CEF0D5B5846D /* HTTPParser.swift */; };
-		010443C7881990704B82034C /* MITMProxyServer.swift */ = {isa = PBXBuildFile; fileRef = 31B543F92538FA63BA227515 /* MITMProxyServer.swift */; };
 		068EAAF6C6DE956E632F0AB1 /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = 52EA8459DB13B7BDD3609161 /* Assets.xcassets */; };
 		E1B25162ADC7C32DC3A3FB64 /* NetworkExtension.framework */ = {isa = PBXBuildFile; fileRef = 68A530E92F18805CF32C5B9A /* NetworkExtension.framework */; };
 		8BA57A9F6CFAFB0F4CE4D09C /* NetworkExtension.framework */ = {isa = PBXBuildFile; fileRef = 68A530E92F18805CF32C5B9A /* NetworkExtension.framework */; };
@@ -63,6 +64,8 @@
 		EE431290F37636BB681B1F9C /* Security.framework */ = {isa = PBXBuildFile; fileRef = CEED02E7E4753DE09BC7AD1C /* Security.framework */; };
 		18C6C6414773122260B78486 /* CryptoKit.framework */ = {isa = PBXBuildFile; fileRef = F525504E395DFCFE0918F5EA /* CryptoKit.framework */; };
 		FC07BC0C45D9F9540F86D545 /* CryptoKit.framework */ = {isa = PBXBuildFile; fileRef = F525504E395DFCFE0918F5EA /* CryptoKit.framework */; };
+		F7C56267522FD31F9F178B31 /* AVFoundation.framework */ = {isa = PBXBuildFile; fileRef = 2D1B0C962885D12454100DF6 /* AVFoundation.framework */; };
+		12175477695FA648400A5344 /* AVFoundation.framework */ = {isa = PBXBuildFile; fileRef = 2D1B0C962885D12454100DF6 /* AVFoundation.framework */; };
 		A9B0A8D22689B5AADC171950 /* libcompression.tbd */ = {isa = PBXBuildFile; fileRef = A8BF5257665F540238D2C78F /* libcompression.tbd */; };
 		EDC1EE8C79D6376871B26CDB /* libcompression.tbd */ = {isa = PBXBuildFile; fileRef = A8BF5257665F540238D2C78F /* libcompression.tbd */; };
 		79D2BC3AA87E32552A619B60 /* libsqlite3.tbd */ = {isa = PBXBuildFile; fileRef = 19BFC750594422C6C233C02D /* libsqlite3.tbd */; };
@@ -99,13 +102,14 @@
 		DC401E8407F0E045D4F0D3D5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		8C954091D443B27050211576 /* PacketTunnelExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PacketTunnelExtension.entitlements"; sourceTree = "<group>"; };
 		48AC0E1422455D79C3086A54 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PacketTunnelProvider.swift"; sourceTree = "<group>"; };
-		3C8D0C1FAB14566B90894744 /* FlowRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FlowRecorder.swift"; sourceTree = "<group>"; };
-		400CA9A432D0CEF0D5B5846D /* HTTPParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HTTPParser.swift"; sourceTree = "<group>"; };
-		31B543F92538FA63BA227515 /* MITMProxyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MITMProxyServer.swift"; sourceTree = "<group>"; };
 		52EA8459DB13B7BDD3609161 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		0550AD87BC700C845CA104E4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		F953A2CA6E77D94153DB5127 /* FlowRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FlowRecorder.swift"; sourceTree = "<group>"; };
+		70FE4A2BB046BAFD80FD8029 /* HTTPParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HTTPParser.swift"; sourceTree = "<group>"; };
+		C6B79AD482DA2CE56E9B0B88 /* MITMProxyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MITMProxyServer.swift"; sourceTree = "<group>"; };
 		87FDCE2AA2318F8DB43E0874 /* PulseProxyApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PulseProxyApp.entitlements"; sourceTree = "<group>"; };
 		0FFDF19C0512EC2B38442EF7 /* PulseProxyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PulseProxyApp.swift"; sourceTree = "<group>"; };
+		BA5B3C1F741519AB78D13AB9 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
 		89FE7BC74850BFEB46FFFACE /* LocalCertServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocalCertServer.swift"; sourceTree = "<group>"; };
 		82F280B744CD8FA17B462535 /* ReplayService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReplayService.swift"; sourceTree = "<group>"; };
 		694B86CED47350E1041337BB /* SampleTrafficService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SampleTrafficService.swift"; sourceTree = "<group>"; };
@@ -141,6 +145,7 @@
 		60D9BE02F6F769E3984F1C43 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "Network.framework"; path = "System/Library/Frameworks/Network.framework"; sourceTree = SDKROOT; };
 		CEED02E7E4753DE09BC7AD1C /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "Security.framework"; path = "System/Library/Frameworks/Security.framework"; sourceTree = SDKROOT; };
 		F525504E395DFCFE0918F5EA /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "CryptoKit.framework"; path = "System/Library/Frameworks/CryptoKit.framework"; sourceTree = SDKROOT; };
+		2D1B0C962885D12454100DF6 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = "AVFoundation.framework"; path = "System/Library/Frameworks/AVFoundation.framework"; sourceTree = SDKROOT; };
 		A8BF5257665F540238D2C78F /* libcompression.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = "libcompression.tbd"; path = "usr/lib/libcompression.tbd"; sourceTree = SDKROOT; };
 		19BFC750594422C6C233C02D /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = "libsqlite3.tbd"; path = "usr/lib/libsqlite3.tbd"; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -154,6 +159,7 @@
 				686284BF07692670E3069E6B /* Network.framework */,
 				EFC67D1B169E231AC32F004A /* Security.framework */,
 				18C6C6414773122260B78486 /* CryptoKit.framework */,
+				F7C56267522FD31F9F178B31 /* AVFoundation.framework */,
 				A9B0A8D22689B5AADC171950 /* libcompression.tbd */,
 				79D2BC3AA87E32552A619B60 /* libsqlite3.tbd */,
 			);
@@ -167,6 +173,7 @@
 				236685AA86B15F31D7092FC2 /* Network.framework */,
 				EE431290F37636BB681B1F9C /* Security.framework */,
 				FC07BC0C45D9F9540F86D545 /* CryptoKit.framework */,
+				12175477695FA648400A5344 /* AVFoundation.framework */,
 				EDC1EE8C79D6376871B26CDB /* libcompression.tbd */,
 				087FB5ADFF326146A34A6442 /* libsqlite3.tbd */,
 			);
@@ -175,20 +182,9 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		C3AACA37E2C2D991FF903775 /* Proxy */ = {
-			isa = PBXGroup;
-			children = (
-				3C8D0C1FAB14566B90894744 /* FlowRecorder.swift */,
-				400CA9A432D0CEF0D5B5846D /* HTTPParser.swift */,
-				31B543F92538FA63BA227515 /* MITMProxyServer.swift */,
-			);
-			path = "Proxy";
-			sourceTree = "<group>";
-		};
 		ED3770D47760220946761234 /* PacketTunnelExtension */ = {
 			isa = PBXGroup;
 			children = (
-				C3AACA37E2C2D991FF903775 /* Proxy */,
 				DC401E8407F0E045D4F0D3D5 /* Info.plist */,
 				8C954091D443B27050211576 /* PacketTunnelExtension.entitlements */,
 				48AC0E1422455D79C3086A54 /* PacketTunnelProvider.swift */,
@@ -196,9 +192,20 @@
 			path = "PacketTunnelExtension";
 			sourceTree = "<group>";
 		};
+		EAA05EFF754A724E04B559D9 /* Proxy */ = {
+			isa = PBXGroup;
+			children = (
+				F953A2CA6E77D94153DB5127 /* FlowRecorder.swift */,
+				70FE4A2BB046BAFD80FD8029 /* HTTPParser.swift */,
+				C6B79AD482DA2CE56E9B0B88 /* MITMProxyServer.swift */,
+			);
+			path = "Proxy";
+			sourceTree = "<group>";
+		};
 		2B63EAB7CE837E902B65580C /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				BA5B3C1F741519AB78D13AB9 /* BackgroundKeepAlive.swift */,
 				89FE7BC74850BFEB46FFFACE /* LocalCertServer.swift */,
 				82F280B744CD8FA17B462535 /* ReplayService.swift */,
 				694B86CED47350E1041337BB /* SampleTrafficService.swift */,
@@ -288,6 +295,7 @@
 		82A8C4B3B6FA613DED562828 /* PulseProxyApp */ = {
 			isa = PBXGroup;
 			children = (
+				EAA05EFF754A724E04B559D9 /* Proxy */,
 				2B63EAB7CE837E902B65580C /* Services */,
 				89BBE5D1929886755253F643 /* Theme */,
 				AA0CC6AFBEEC3531A2DD0F0E /* ViewModels */,
@@ -375,6 +383,7 @@
 				60D9BE02F6F769E3984F1C43 /* Network.framework */,
 				CEED02E7E4753DE09BC7AD1C /* Security.framework */,
 				F525504E395DFCFE0918F5EA /* CryptoKit.framework */,
+				2D1B0C962885D12454100DF6 /* AVFoundation.framework */,
 				A8BF5257665F540238D2C78F /* libcompression.tbd */,
 				19BFC750594422C6C233C02D /* libsqlite3.tbd */,
 			);
@@ -500,7 +509,11 @@
 				334DB1645FC374DAA86DE31E /* CompressionHelper.swift */,
 				78E9F1CA70987AF103877B51 /* CurlExporter.swift */,
 				FA180D6BE3F3EB4507225329 /* JSONFormatter.swift */,
+				18D2A52EBDF0C19600902D03 /* FlowRecorder.swift */,
+				C6F3208D8755562E722338B3 /* HTTPParser.swift */,
+				4819AF4064DF03CBDEA09A36 /* MITMProxyServer.swift */,
 				D89D86461FA88FE5826A6C1D /* PulseProxyApp.swift */,
+				D71792BDB18E8258C6CB90FD /* BackgroundKeepAlive.swift */,
 				EE18498BF33A37A4EB05F25B /* LocalCertServer.swift */,
 				1C9F8FBE8419529443C83D30 /* ReplayService.swift */,
 				ECC5153A079E2A7E7E992053 /* SampleTrafficService.swift */,
@@ -540,9 +553,6 @@
 				2CB08C18C3A6E2C25A838807 /* CurlExporter.swift */,
 				11FF3FC8C29E218A7DB2538C /* JSONFormatter.swift */,
 				AF0FB70BF58E2DB4501C50D9 /* PacketTunnelProvider.swift */,
-				2A465D176CAC67EA9C6EEDC4 /* FlowRecorder.swift */,
-				B82EB1DF87D855057CE53873 /* HTTPParser.swift */,
-				010443C7881990704B82034C /* MITMProxyServer.swift */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

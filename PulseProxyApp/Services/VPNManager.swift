@@ -3,6 +3,9 @@ import Combine
 import Foundation
 import NetworkExtension
 
+/// Coordinates the Main App's in-process `MITMProxyServer`, `BackgroundKeepAlive`,
+/// and the lightweight `PacketTunnelProvider` (`NEProxySettings` redirector) —
+/// matching the proven `wanghongenpin/proxypin` iOS architecture.
 @MainActor
 final class VPNManager: ObservableObject {
     static let shared = VPNManager()
@@ -12,11 +15,15 @@ final class VPNManager: ObservableObject {
     @Published private(set) var diagnostics: TunnelDiagnostics?
     @Published private(set) var systemProxySummary: String = ""
     @Published private(set) var activeProxyPort: UInt16 = AppConfig.proxyPort
+    @Published private(set) var activeSessionId: String?
     @Published private(set) var lastSyncError: String?
     @Published var lastError: String?
 
     private var manager: NETunnelProviderManager?
+    private var proxyServer: MITMProxyServer?
+    private var recorder: FlowRecorder?
     private var statusObserver: NSObjectProtocol?
+    private var diagObserver: NSObjectProtocol?
 
     var isRunning: Bool {
         status == .connected
@@ -56,18 +63,33 @@ final class VPNManager: ObservableObject {
                 if self.manager == nil {
                     await self.loadOrCreateManager()
                 }
-                if connection.status != .connected {
-                    self.diagnostics = nil
-                    self.lastSyncError = nil
+                if connection.status == .disconnected || connection.status == .invalid {
+                    self.teardownLocalProxy()
                 }
             }
         }
+
+        diagObserver = NotificationCenter.default.addObserver(
+            forName: .pulseDiagnosticsDidUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let diag = notification.object as? TunnelDiagnostics else { return }
+            Task { @MainActor in
+                self?.diagnostics = diag
+                self?.lastSyncError = nil
+            }
+        }
+
         Task { await loadOrCreateManager() }
     }
 
     deinit {
         if let statusObserver {
             NotificationCenter.default.removeObserver(statusObserver)
+        }
+        if let diagObserver {
+            NotificationCenter.default.removeObserver(diagObserver)
         }
     }
 
@@ -79,6 +101,10 @@ final class VPNManager: ObservableObject {
                 self.status = existing.connection.status
                 self.connectedDate = existing.connection.connectedDate
                 self.refreshSystemProxySummary()
+                // If VPN was already connected from a previous launch, ensure local proxy is running
+                if existing.connection.status == .connected && self.proxyServer == nil {
+                    _ = try? await self.startLocalProxyIfNeeded()
+                }
             }
         } catch {
             // Unavailable in Simulator; handled gracefully when user taps Start.
@@ -99,11 +125,19 @@ final class VPNManager: ObservableObject {
         do {
             _ = try CertificateAuthority.shared.ensureRootCA()
 
-            let tunnelManager = try await ensureConfiguredManager()
+            // 1. Start local MITM proxy server IN-PROCESS on 127.0.0.1 (proven working on device!)
+            let boundPort = try await startLocalProxyIfNeeded()
+            self.activeProxyPort = boundPort
+
+            // 2. Keep Main App alive in background while user switches to Safari / other apps
+            BackgroundKeepAlive.shared.start()
+
+            // 3. Start lightweight PacketTunnelProvider pointing system NEProxySettings to 127.0.0.1:<boundPort>
+            let tunnelManager = try await ensureConfiguredManager(proxyPort: boundPort)
             if let proto = tunnelManager.protocolConfiguration as? NETunnelProviderProtocol {
                 proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
                 proto.serverAddress = "127.0.0.1"
-                proto.providerConfiguration = buildProviderConfiguration()
+                proto.providerConfiguration = ["proxyPort": Int(boundPort)]
                 tunnelManager.protocolConfiguration = proto
             }
             tunnelManager.isEnabled = true
@@ -115,10 +149,11 @@ final class VPNManager: ObservableObject {
             self.connectedDate = tunnelManager.connection.connectedDate
             self.refreshSystemProxySummary()
         } catch {
+            teardownLocalProxy()
             #if targetEnvironment(simulator)
             lastError = "iOS 模拟器不支持启动 NetworkExtension 抓包通道，请在真机运行，或使用下方「生成示例流量 / 发送测试请求」体验界面、搜索与重放功能。"
             #else
-            lastError = "无法启动抓包隧道：\(error.localizedDescription)"
+            lastError = "无法启动抓包：\(error.localizedDescription)"
             #endif
         }
     }
@@ -128,8 +163,61 @@ final class VPNManager: ObservableObject {
         lastSyncError = nil
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .disconnected
-        diagnostics = nil
+        teardownLocalProxy()
         refreshSystemProxySummary()
+    }
+
+    func pushSettingsToTunnel(_ settings: ProxySettings) {
+        recorder?.updateSettings(settings)
+    }
+
+    // MARK: - Local In-Process Proxy Lifecycle
+
+    private func startLocalProxyIfNeeded() async throws -> UInt16 {
+        if let existing = proxyServer, let diag = recorder?.currentDiagnostics(), diag.proxyListening {
+            return diag.proxyPort
+        }
+
+        teardownLocalProxy()
+
+        let session = CaptureDatabase.shared.createSession()
+        self.activeSessionId = session.id
+
+        var settings = ProxySettings.load()
+        settings.activeSessionId = session.id
+        settings.save()
+
+        let flowRecorder = FlowRecorder(sessionId: session.id, initialSettings: settings)
+        let server = MITMProxyServer(preferredPort: AppConfig.proxyPort, recorder: flowRecorder)
+        self.recorder = flowRecorder
+        self.proxyServer = server
+
+        let boundPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            server.start { result in
+                continuation.resume(with: result)
+            }
+        }
+
+        self.diagnostics = flowRecorder.currentDiagnostics()
+        return boundPort
+    }
+
+    private func teardownLocalProxy() {
+        proxyServer?.stop()
+        proxyServer = nil
+        recorder = nil
+        BackgroundKeepAlive.shared.stop()
+
+        if let sid = activeSessionId {
+            CaptureDatabase.shared.endSession(id: sid)
+            activeSessionId = nil
+        }
+
+        var settings = ProxySettings.load()
+        settings.activeSessionId = nil
+        settings.save()
+
+        diagnostics = nil
     }
 
     // MARK: - System Proxy Inspection
@@ -147,114 +235,18 @@ final class VPNManager: ObservableObject {
             ?? (raw["HTTPSPort"] as? Int)
 
         if (httpOn || httpsOn), let host, let port {
-            if host == "127.0.0.1", let u16 = UInt16(exactly: port) {
-                activeProxyPort = u16
-            }
             systemProxySummary = "系统代理: \(host):\(port)"
         } else if let scoped = raw["__SCOPED__"] as? [String: Any],
                   let utunEntry = scoped.first(where: { $0.key.hasPrefix("utun") })?.value as? [String: Any],
                   let uHost = (utunEntry["HTTPProxy"] as? String) ?? (utunEntry["HTTPSProxy"] as? String),
                   let uPort = (utunEntry["HTTPPort"] as? Int) ?? (utunEntry["HTTPSPort"] as? Int) {
-            if uHost == "127.0.0.1", let u16 = UInt16(exactly: uPort) {
-                activeProxyPort = u16
-            }
             systemProxySummary = "隧道代理: \(uHost):\(uPort)"
         } else {
             systemProxySummary = "系统代理: 未生效"
         }
     }
 
-    // MARK: - Direct Loopback HTTP Sync (Primary) + XPC Fallback
-
-    func syncWithTunnel(sinceSeq: Int64) async -> TunnelIPCResponse? {
-        guard isRunning else { return nil }
-        refreshSystemProxySummary()
-
-        // 1. Primary: Direct loopback HTTP call to MITMProxyServer (`127.0.0.1:<port>/__pulse__/sync`)
-        let syncPort = activeProxyPort
-        if let url = URL(string: "http://127.0.0.1:\(syncPort)/__pulse__/sync?since=\(sinceSeq)") {
-            let config = URLSessionConfiguration.ephemeral
-            config.connectionProxyDictionary = [:]
-            config.timeoutIntervalForRequest = 2.5
-            config.timeoutIntervalForResource = 3.0
-            let session = URLSession(configuration: config)
-            defer { session.finishTasksAndInvalidate() }
-
-            do {
-                let (data, response) = try await session.data(from: url)
-                if let http = response as? HTTPURLResponse, http.statusCode == 200,
-                   let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: data) {
-                    self.diagnostics = decoded.diagnostics
-                    self.lastSyncError = nil
-                    return decoded
-                } else {
-                    let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-                    self.lastSyncError = "本地代理响应异常 (HTTP \(code))"
-                }
-            } catch {
-                self.lastSyncError = "无法连接 127.0.0.1:\(syncPort) (\(error.localizedDescription))"
-            }
-        }
-
-        // 2. Fallback: NETunnelProviderSession XPC message
-        if let session = manager?.connection as? NETunnelProviderSession,
-           let payload = try? JSONEncoder().encode(TunnelIPCRequest(action: .sync, sinceSeq: sinceSeq)) {
-            let responseData: Data? = await withCheckedContinuation { continuation in
-                do {
-                    try session.sendProviderMessage(payload) { data in
-                        continuation.resume(returning: data)
-                    }
-                } catch {
-                    continuation.resume(returning: nil)
-                }
-            }
-            if let responseData,
-               let decoded = try? JSONDecoder().decode(TunnelIPCResponse.self, from: responseData) {
-                self.diagnostics = decoded.diagnostics
-                self.lastSyncError = nil
-                return decoded
-            }
-        }
-
-        return nil
-    }
-
-    func pushSettingsToTunnel(_ settings: ProxySettings) {
-        guard isRunning else { return }
-
-        // Direct loopback HTTP push
-        if let url = URL(string: "http://127.0.0.1:\(activeProxyPort)/__pulse__/settings"),
-           let body = try? JSONEncoder().encode(settings) {
-            Task.detached {
-                let config = URLSessionConfiguration.ephemeral
-                config.connectionProxyDictionary = [:]
-                config.timeoutIntervalForRequest = 2.0
-                let session = URLSession(configuration: config)
-                defer { session.finishTasksAndInvalidate() }
-                var req = URLRequest(url: url)
-                req.httpMethod = "POST"
-                req.httpBody = body
-                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                _ = try? await session.data(for: req)
-            }
-        }
-
-        // Also send over XPC if available
-        if let session = manager?.connection as? NETunnelProviderSession,
-           let payload = try? JSONEncoder().encode(TunnelIPCRequest(action: .updateSettings, settings: settings)) {
-            try? session.sendProviderMessage(payload, responseHandler: nil)
-        }
-    }
-
-    private func buildProviderConfiguration() -> [String: Any] {
-        var config = CertificateAuthority.shared.exportSharedMaterials()
-        if let settingsData = try? JSONEncoder().encode(ProxySettings.load()) {
-            config["pulse_proxy_settings"] = settingsData
-        }
-        return config
-    }
-
-    private func ensureConfiguredManager() async throws -> NETunnelProviderManager {
+    private func ensureConfiguredManager(proxyPort: UInt16) async throws -> NETunnelProviderManager {
         if let existing = manager {
             return existing
         }
@@ -269,7 +261,7 @@ final class VPNManager: ObservableObject {
         proto.providerBundleIdentifier = AppConfig.tunnelBundleIdentifier
         proto.serverAddress = "127.0.0.1"
         proto.disconnectOnSleep = false
-        proto.providerConfiguration = buildProviderConfiguration()
+        proto.providerConfiguration = ["proxyPort": Int(proxyPort)]
 
         newManager.protocolConfiguration = proto
         newManager.localizedDescription = "\(AppConfig.appName) 本地抓包代理"

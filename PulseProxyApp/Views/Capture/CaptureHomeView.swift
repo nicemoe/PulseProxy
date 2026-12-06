@@ -92,18 +92,18 @@ struct CaptureHomeView: View {
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
                 }
-                .onChange(of: vpnManager.status) { _, newStatus in
-                    viewModel.updateSyncLoop(isRunning: newStatus == .connected)
+                .onChange(of: vpnManager.status) { _, _ in
                     viewModel.reload()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         viewModel.refreshCATrustStatus()
-                        Task { await viewModel.syncFromTunnelNow() }
+                        vpnManager.refreshSystemProxySummary()
+                        viewModel.reload()
                     }
                 }
                 .refreshable {
-                    await viewModel.syncFromTunnelNow()
+                    vpnManager.refreshSystemProxySummary()
                     viewModel.reload()
                     viewModel.refreshCATrustStatus()
                 }
@@ -174,7 +174,7 @@ struct CaptureHomeView: View {
                 Text(vpnManager.lastError ?? "")
             }
             .onAppear {
-                viewModel.updateSyncLoop(isRunning: vpnManager.isRunning)
+                vpnManager.refreshSystemProxySummary()
                 viewModel.reload()
                 viewModel.refreshCATrustStatus()
             }

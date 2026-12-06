@@ -11,74 +11,26 @@ final class CaptureViewModel: ObservableObject {
     @Published var caTrustStatus: CATrustStatus = .notGenerated
 
     private var refreshTask: Task<Void, Never>?
-    private var syncLoopTask: Task<Void, Never>?
-    private var lastSyncedSeq: Int64 = 0
-    private var activeTunnelSessionId: String?
-    private var darwinRegistered = false
+    private var flowObserver: NSObjectProtocol?
 
     init() {
-        registerDarwinObserver()
+        flowObserver = NotificationCenter.default.addObserver(
+            forName: .pulseFlowDidUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reload()
+            }
+        }
         reload()
         refreshCATrustStatus()
-        updateSyncLoop(isRunning: VPNManager.shared.isRunning)
     }
 
     deinit {
-        syncLoopTask?.cancel()
-        let ptr = Unmanaged.passUnretained(self).toOpaque()
-        DarwinNotifier.removeObserver(ptr)
-    }
-
-    func updateSyncLoop(isRunning: Bool) {
-        if isRunning {
-            guard syncLoopTask == nil else { return }
-            lastSyncedSeq = 0
-            syncLoopTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    await self?.syncFromTunnelNow()
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
-                }
-            }
-        } else {
-            syncLoopTask?.cancel()
-            syncLoopTask = nil
-            activeTunnelSessionId = nil
-            lastSyncedSeq = 0
-            reload()
+        if let flowObserver {
+            NotificationCenter.default.removeObserver(flowObserver)
         }
-    }
-
-    /// Pulls live diagnostics and any newly captured flows from the running PacketTunnelExtension
-    /// over XPC (guarantees live capture even if App Group container isn't shared).
-    func syncFromTunnelNow() async {
-        guard VPNManager.shared.isRunning else { return }
-        guard let response = await VPNManager.shared.syncWithTunnel(sinceSeq: lastSyncedSeq) else {
-            reload()
-            return
-        }
-
-        if !response.diagnostics.sessionId.isEmpty {
-            if activeTunnelSessionId != response.diagnostics.sessionId {
-                activeTunnelSessionId = response.diagnostics.sessionId
-                // If session changed, ensure local DB has this session record
-                _ = CaptureDatabase.shared.ensureSessionExists(id: response.diagnostics.sessionId)
-            }
-        }
-
-        if response.latestSeq > lastSyncedSeq {
-            lastSyncedSeq = response.latestSeq
-        }
-
-        if !response.flows.isEmpty {
-            let incoming = response.flows
-            await Task.detached(priority: .userInitiated) {
-                for flow in incoming {
-                    CaptureDatabase.shared.upsertFlow(flow)
-                }
-            }.value
-        }
-
-        reload()
     }
 
     func refreshCATrustStatus() {
@@ -92,8 +44,7 @@ final class CaptureViewModel: ObservableObject {
 
     func reload() {
         var currentQuery = query
-        // Focus on the active tunnel session only when we have verified its sessionId
-        if VPNManager.shared.isRunning, let sessionId = activeTunnelSessionId {
+        if VPNManager.shared.isRunning, let sessionId = VPNManager.shared.activeSessionId {
             currentQuery.sessionId = sessionId
         } else {
             currentQuery.sessionId = nil
@@ -117,7 +68,7 @@ final class CaptureViewModel: ObservableObject {
                 let replayed = try await ReplayService.shared.execute(
                     draft: draft,
                     saveToHistory: true,
-                    targetSessionId: activeTunnelSessionId
+                    targetSessionId: VPNManager.shared.activeSessionId
                 )
                 isReplayingFlowId = nil
                 if let code = replayed.statusCode {
@@ -144,8 +95,8 @@ final class CaptureViewModel: ObservableObject {
         showToast("已生成 5 条示例抓包记录")
     }
 
-    /// Fires a real HTTP/HTTPS request through the system proxy (`URLSessionConfiguration.default`)
-    /// so the user can verify end-to-end VPN tunnel interception with one tap.
+    /// Fires a real HTTPS request through the system proxy (`URLSessionConfiguration.default`)
+    /// so the user can verify end-to-end VPN + local MITM interception with one tap.
     func sendProxySelfTestRequest() {
         Task {
             guard let url = URL(string: "https://httpbin.org/get?pulse_probe=\(Int(Date().timeIntervalSince1970))") else { return }
@@ -161,10 +112,10 @@ final class CaptureViewModel: ObservableObject {
             do {
                 let (_, response) = try await session.data(for: req)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                await syncFromTunnelNow()
+                reload()
                 showToast("探测请求返回 HTTP \(code)")
             } catch {
-                await syncFromTunnelNow()
+                reload()
                 showToast("探测失败：\(error.localizedDescription)")
             }
         }
@@ -183,7 +134,7 @@ final class CaptureViewModel: ObservableObject {
             let result = try? await ReplayService.shared.execute(
                 draft: draft,
                 saveToHistory: true,
-                targetSessionId: activeTunnelSessionId
+                targetSessionId: VPNManager.shared.activeSessionId
             )
             reload()
             if let code = result?.statusCode {
@@ -202,20 +153,5 @@ final class CaptureViewModel: ObservableObject {
                 self.toastMessage = nil
             }
         }
-    }
-
-    private func registerDarwinObserver() {
-        guard !darwinRegistered else { return }
-        darwinRegistered = true
-        let ptr = Unmanaged.passUnretained(self).toOpaque()
-        let callback: CFNotificationCallback = { _, observer, _, _, _ in
-            guard let observer else { return }
-            let vm = Unmanaged<CaptureViewModel>.fromOpaque(observer).takeUnretainedValue()
-            Task { @MainActor in
-                await vm.syncFromTunnelNow()
-            }
-        }
-        DarwinNotifier.observe(AppConfig.flowDidUpdateNotification, observer: ptr, callback: callback)
-        DarwinNotifier.observe(AppConfig.tunnelStatusNotification, observer: ptr, callback: callback)
     }
 }

@@ -1,7 +1,13 @@
 import Foundation
 
-/// Records HTTP/HTTPS proxy transactions into SQLite, maintains a bounded in-memory ring buffer
-/// for cross-process XPC sync (`handleAppMessage`), and tracks live proxy diagnostics.
+extension Notification.Name {
+    static let pulseFlowDidUpdate = Notification.Name("com.pulseproxy.local.flowDidUpdate")
+    static let pulseDiagnosticsDidUpdate = Notification.Name("com.pulseproxy.local.diagnosticsDidUpdate")
+}
+
+/// In-process flow recorder running directly inside the Main App alongside `MITMProxyServer`.
+/// Writes every captured flow immediately to `CaptureDatabase.shared` and notifies SwiftUI
+/// on the main thread with zero IPC/XPC/App-Group overhead.
 final class FlowRecorder: @unchecked Sendable {
     let sessionId: String
     private let database: CaptureDatabase
@@ -12,10 +18,6 @@ final class FlowRecorder: @unchecked Sendable {
     private var pendingNotify = false
 
     private var currentSettings: ProxySettings
-    private var seqCounter: Int64 = 0
-    private var ringBuffer: [(seq: Int64, flow: CapturedFlow)] = []
-    private let maxBufferedFlows = 200
-
     private var proxyListening = false
     private var activeProxyPort: UInt16 = AppConfig.proxyPort
     private var acceptedConnections = 0
@@ -49,18 +51,21 @@ final class FlowRecorder: @unchecked Sendable {
         if let port { activeProxyPort = port }
         if let error { lastError = error }
         lock.unlock()
+        postDiagnosticsUpdate()
     }
 
     func recordError(_ error: String) {
         lock.lock()
         lastError = error
         lock.unlock()
+        postDiagnosticsUpdate()
     }
 
     func incrementAcceptedConnections() {
         lock.lock()
         acceptedConnections += 1
         lock.unlock()
+        postDiagnosticsUpdate()
     }
 
     func record(_ flow: CapturedFlow) {
@@ -69,38 +74,19 @@ final class FlowRecorder: @unchecked Sendable {
 
         database.upsertFlow(flow)
 
-        // Store a lightweight copy in the XPC sync buffer (cap individual body to 256 KB for fast XPC)
-        var ipcFlow = flow
-        let ipcBodyCap = 262_144
-        if let req = ipcFlow.requestBody, req.count > ipcBodyCap {
-            ipcFlow.requestBody = req.subdata(in: 0..<ipcBodyCap)
-        }
-        if let res = ipcFlow.responseBody, res.count > ipcBodyCap {
-            ipcFlow.responseBody = res.subdata(in: 0..<ipcBodyCap)
-        }
-
         lock.lock()
-        seqCounter += 1
         recordedFlows += 1
         if flow.isDecrypted {
             decryptedHTTPSCount += 1
         }
-        ringBuffer.append((seq: seqCounter, flow: ipcFlow))
-        if ringBuffer.count > maxBufferedFlows {
-            ringBuffer.removeFirst(ringBuffer.count - maxBufferedFlows)
-        }
         lock.unlock()
 
-        scheduleNotification()
+        scheduleFlowUpdate()
+        postDiagnosticsUpdate()
     }
 
-    func buildSyncResponse(sinceSeq: Int64) -> TunnelIPCResponse {
-        let appGroupAvailable = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: AppConfig.appGroupIdentifier) != nil
-
+    func currentDiagnostics() -> TunnelDiagnostics {
         lock.lock()
-        let latest = seqCounter
-        let delta = ringBuffer.filter { $0.seq > sinceSeq }.map(\.flow)
         let diag = TunnelDiagnostics(
             sessionId: sessionId,
             proxyListening: proxyListening,
@@ -108,31 +94,44 @@ final class FlowRecorder: @unchecked Sendable {
             acceptedConnections: acceptedConnections,
             recordedFlows: recordedFlows,
             decryptedHTTPSCount: decryptedHTTPSCount,
-            appGroupAvailable: appGroupAvailable,
+            appGroupAvailable: true,
             lastError: lastError
         )
         lock.unlock()
-
-        return TunnelIPCResponse(diagnostics: diag, latestSeq: latest, flows: delta)
+        return diag
     }
 
-    /// Coalesces rapid Darwin notifications to at most ~8/sec to save CPU & battery in the extension.
-    private func scheduleNotification() {
+    func buildSyncResponse(sinceSeq: Int64) -> TunnelIPCResponse {
+        TunnelIPCResponse(diagnostics: currentDiagnostics(), latestSeq: 0, flows: [])
+    }
+
+    private func scheduleFlowUpdate() {
         notifyQueue.async { [weak self] in
             guard let self else { return }
             let now = CFAbsoluteTimeGetCurrent()
-            if now - self.lastNotifyTime >= 0.12 {
+            if now - self.lastNotifyTime >= 0.08 {
                 self.lastNotifyTime = now
-                DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
+                }
             } else if !self.pendingNotify {
                 self.pendingNotify = true
-                self.notifyQueue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self.notifyQueue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                     guard let self else { return }
                     self.pendingNotify = false
                     self.lastNotifyTime = CFAbsoluteTimeGetCurrent()
-                    DarwinNotifier.post(AppConfig.flowDidUpdateNotification)
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .pulseFlowDidUpdate, object: nil)
+                    }
                 }
             }
+        }
+    }
+
+    private func postDiagnosticsUpdate() {
+        let diag = currentDiagnostics()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .pulseDiagnosticsDidUpdate, object: diag)
         }
     }
 }

@@ -62,10 +62,11 @@ final class MITMProxyServer: @unchecked Sendable {
     ) {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: port)
 
         let newListener: NWListener
         do {
-            newListener = try NWListener(using: params, on: port)
+            newListener = try NWListener(using: params)
         } catch {
             if allowFallback {
                 startListening(on: .any, allowFallback: false, completion: completion)
@@ -426,10 +427,11 @@ private final class ProxyConnectionHandler: @unchecked Sendable {
 
         let serverParams = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
         serverParams.allowLocalEndpointReuse = true
+        serverParams.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
 
         let ephemeralListener: NWListener
         do {
-            ephemeralListener = try NWListener(using: serverParams, on: .any)
+            ephemeralListener = try NWListener(using: serverParams)
         } catch {
             startPassthroughTunnel(host: host, port: port, reason: "TLS Listener 创建失败: \(error.localizedDescription)")
             return
