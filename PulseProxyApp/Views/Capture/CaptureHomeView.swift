@@ -194,63 +194,33 @@ struct CaptureHomeView: View {
         VStack(spacing: 11) {
             powerActionBar
 
-            // Single compact status strip: Certificate on left, decrypted / anomalies / probe on right
-            HStack(spacing: 10) {
+            // Single compact status strip: Certificate on left, color-coded stat capsules on right
+            HStack(spacing: 6) {
                 Button {
                     showCertSetup = true
                 } label: {
                     let trusted = viewModel.caTrustStatus.isTrusted
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
                             .font(.system(size: 12))
                             .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
-                        Text(trusted ? "根证书已信任" : "根证书未信任，去配置")
+                        Text(trusted ? "证书已信任" : "证书未信任")
                             .font(.footnote)
                             .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
+                            .lineLimit(1)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(PulseTheme.inkTertiary)
                     }
                 }
                 .buttonStyle(.plain)
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
 
-                if viewModel.stats.decrypted > 0 {
-                    Text("已解密 \(viewModel.stats.decrypted)")
-                        .font(.footnote)
-                        .monospacedDigit()
-                        .foregroundStyle(PulseTheme.inkSecondary)
-                }
-
-                if viewModel.stats.errors > 0 {
-                    Text("异常 \(viewModel.stats.errors)")
-                        .font(.caption.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.orange)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.10), in: Capsule())
-                }
-
-                if vpnManager.isRunning {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        viewModel.sendProxySelfTestRequest()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 11))
-                            Text("探测")
-                                .font(.footnote.weight(.medium))
-                        }
-                        .foregroundStyle(PulseTheme.accent)
-                    }
-                    .buttonStyle(.plain)
-                } else if viewModel.stats.decrypted == 0 && viewModel.stats.errors == 0 {
-                    Text("127.0.0.1:\(String(vpnManager.activeProxyPort))")
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(PulseTheme.inkTertiary)
+                HStack(spacing: 5) {
+                    statCapsule(label: "捕获", value: viewModel.stats.total, color: PulseTheme.accent)
+                    statCapsule(label: "解密", value: viewModel.stats.decrypted, color: PulseTheme.live)
+                    statCapsule(label: "异常", value: viewModel.stats.errors, color: Color.orange)
                 }
             }
 
@@ -347,6 +317,17 @@ struct CaptureHomeView: View {
         .accessibilityLabel(running ? "停止抓包" : "开始抓包")
     }
 
+    private func statCapsule(label: String, value: Int, color: Color) -> some View {
+        Text("\(label) \(value)")
+            .font(.system(size: 11.5, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.10), in: Capsule())
+    }
+
     private func formatElapsed(_ seconds: Int) -> String {
         let h = seconds / 3600
         let m = (seconds % 3600) / 60
@@ -413,7 +394,13 @@ struct CaptureHomeView: View {
             if !viewModel.query.hasActiveFilters {
                 HStack(spacing: 22) {
                     Button("生成示例数据") { viewModel.seedSampleData() }
-                    Button("发送测试请求") { viewModel.sendLiveTestRequest() }
+                    Button("发送测试请求") {
+                        if vpnManager.isRunning {
+                            viewModel.sendProxySelfTestRequest()
+                        } else {
+                            viewModel.sendLiveTestRequest()
+                        }
+                    }
                 }
                 .font(.system(size: 14.5))
                 .foregroundStyle(PulseTheme.accent)
