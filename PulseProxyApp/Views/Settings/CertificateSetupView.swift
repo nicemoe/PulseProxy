@@ -111,14 +111,14 @@ struct CertificateSetupView: View {
                     Button {
                         showRegenerateConfirm = true
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 14, weight: .medium))
                             Text("重新生成根证书")
                                 .font(.subheadline.weight(.medium))
-                            Spacer(minLength: 0)
                         }
                         .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
                         .contentShape(Rectangle())

@@ -124,19 +124,19 @@ struct SettingsHomeView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
 
-                            PulseDivider(leadingInset: 16)
+                            PulseDivider()
 
                             Button {
                                 showClearConfirm = true
                             } label: {
-                                HStack(spacing: 10) {
+                                HStack(spacing: 8) {
                                     Image(systemName: "trash")
                                         .font(.system(size: 14, weight: .medium))
                                     Text("清空全部历史记录")
                                         .font(.subheadline.weight(.medium))
-                                    Spacer(minLength: 0)
                                 }
                                 .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)
                                 .contentShape(Rectangle())

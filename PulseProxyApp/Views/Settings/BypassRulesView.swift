@@ -98,14 +98,14 @@ struct BypassRulesView: View {
                         viewModel.settings.bypassHosts = ProxySettings.defaultBypassHosts
                         viewModel.saveSettings()
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Image(systemName: "arrow.counterclockwise")
                                 .font(.system(size: 14, weight: .medium))
                             Text("恢复默认直通列表")
                                 .font(.subheadline.weight(.medium))
-                            Spacer(minLength: 0)
                         }
                         .foregroundStyle(PulseTheme.accent)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
                         .contentShape(Rectangle())
