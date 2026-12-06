@@ -21,6 +21,38 @@ struct PulseProxyApp: App {
         navAppearance.largeTitleTextAttributes = [.foregroundColor: inkColor]
         navAppearance.titleTextAttributes = [.foregroundColor: inkColor]
 
+        // Refine bottom tab bar typography (11.5pt is clearer for Chinese labels than iOS default 10pt)
+        let tabAppearance = UITabBarAppearance()
+        tabAppearance.configureWithDefaultBackground()
+        tabAppearance.shadowColor = UIColor(PulseTheme.hairline)
+
+        let normalAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 11.5, weight: .medium),
+            .foregroundColor: UIColor(PulseTheme.inkSecondary)
+        ]
+        let selectedAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: UIColor(PulseTheme.accent)
+        ]
+
+        for itemAppearance in [
+            tabAppearance.stackedLayoutAppearance,
+            tabAppearance.inlineLayoutAppearance,
+            tabAppearance.compactInlineLayoutAppearance
+        ] {
+            itemAppearance.normal.iconColor = UIColor(PulseTheme.inkSecondary)
+            itemAppearance.normal.titleTextAttributes = normalAttrs
+            itemAppearance.normal.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 1)
+
+            itemAppearance.selected.iconColor = UIColor(PulseTheme.accent)
+            itemAppearance.selected.titleTextAttributes = selectedAttrs
+            itemAppearance.selected.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 1)
+        }
+
+        let tabBar = UITabBar.appearance()
+        tabBar.standardAppearance = tabAppearance
+        tabBar.scrollEdgeAppearance = tabAppearance
+
         // Ensure Root CA is initialized on first launch so HTTPS setup is instant
         _ = try? CertificateAuthority.shared.ensureRootCA()
     }
