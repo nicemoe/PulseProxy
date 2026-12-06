@@ -62,7 +62,7 @@ enum SampleTrafficService {
                 requestHeaders: [
                     HTTPHeaderField(name: "Host", value: "api.github.com"),
                     HTTPHeaderField(name: "Accept", value: "application/vnd.github+json"),
-                    HTTPHeaderField(name: "User-Agent", value: "PulseProxy/1.0")
+                    HTTPHeaderField(name: "User-Agent", value: "Hound/1.0")
                 ],
                 responseHeaders: [
                     HTTPHeaderField(name: "Content-Type", value: "application/json; charset=utf-8"),
@@ -127,7 +127,7 @@ enum SampleTrafficService {
                 statusText: "OK",
                 requestHeaders: [
                     HTTPHeaderField(name: "Accept", value: "application/json"),
-                    HTTPHeaderField(name: "User-Agent", value: "PulseProxy/1.0")
+                    HTTPHeaderField(name: "User-Agent", value: "Hound/1.0")
                 ],
                 responseHeaders: [
                     HTTPHeaderField(name: "Content-Type", value: "application/json"),

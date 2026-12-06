@@ -168,7 +168,7 @@ public final class CertificateAuthority: @unchecked Sendable {
             <array>
                 <dict>
                     <key>PayloadCertificateFileName</key>
-                    <string>PulseRootCA.cer</string>
+                    <string>HoundRootCA.cer</string>
                     <key>PayloadContent</key>
                     <data>\(certBase64)</data>
                     <key>PayloadDescription</key>

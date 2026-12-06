@@ -170,7 +170,7 @@ struct SessionDetailView: View {
             let allFlows = CaptureDatabase.shared.searchFlows(FlowSearchQuery(sessionId: sessionId, limit: 1000))
             guard let harData = CurlExporter.toHARData(flows: allFlows) else { return }
             let fileURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("pulse_\(sessionId.prefix(8)).har")
+                .appendingPathComponent("hound_\(sessionId.prefix(8)).har")
             try? harData.write(to: fileURL, options: .atomic)
             await MainActor.run {
                 self.harExportURL = fileURL

@@ -102,10 +102,10 @@ final class CaptureViewModel: ObservableObject {
     /// so the user can verify end-to-end VPN + local MITM interception with one tap.
     func sendProxySelfTestRequest() {
         Task {
-            guard let url = URL(string: "https://httpbin.org/get?pulse_probe=\(Int(Date().timeIntervalSince1970))") else { return }
+            guard let url = URL(string: "https://httpbin.org/get?hound_probe=\(Int(Date().timeIntervalSince1970))") else { return }
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             req.setValue("application/json", forHTTPHeaderField: "Accept")
-            req.setValue("PulseSelfTest/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("HoundSelfTest/1.0", forHTTPHeaderField: "User-Agent")
 
             let config = URLSessionConfiguration.default
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -128,10 +128,10 @@ final class CaptureViewModel: ObservableObject {
         Task {
             let draft = ReplayRequestDraft(
                 method: "GET",
-                url: "https://httpbin.org/get?source=pulse&ts=\(Int(Date().timeIntervalSince1970))",
+                url: "https://httpbin.org/get?source=hound&ts=\(Int(Date().timeIntervalSince1970))",
                 headers: [
                     HTTPHeaderField(name: "Accept", value: "application/json"),
-                    HTTPHeaderField(name: "X-Pulse-Test", value: "1")
+                    HTTPHeaderField(name: "X-Hound-Test", value: "1")
                 ]
             )
             let result = try? await ReplayService.shared.execute(
