@@ -15,11 +15,12 @@ struct PulseProxyApp: App {
             _ = setrlimit(RLIMIT_NOFILE, &limit)
         }
 
-        // Apply softer charcoal ink to navigation titles instead of harsh pure black
+        // Apply softer charcoal ink to navigation titles and Sky Blue tint to bar buttons
         let inkColor = UIColor(PulseTheme.ink)
         let navAppearance = UINavigationBar.appearance()
         navAppearance.largeTitleTextAttributes = [.foregroundColor: inkColor]
         navAppearance.titleTextAttributes = [.foregroundColor: inkColor]
+        navAppearance.tintColor = UIColor(PulseTheme.accent)
 
         // Refine bottom tab bar typography (11.5pt is clearer for Chinese labels than iOS default 10pt)
         let tabAppearance = UITabBarAppearance()

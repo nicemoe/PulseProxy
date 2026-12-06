@@ -34,6 +34,7 @@ struct HistoryHomeView: View {
                         Image(systemName: viewModel.query.hasActiveFilters
                               ? "line.3.horizontal.decrease.circle.fill"
                               : "line.3.horizontal.decrease.circle")
+                            .foregroundStyle(PulseTheme.accent)
                     }
                     .accessibilityLabel("筛选")
                 }
@@ -198,12 +199,12 @@ struct HistoryHomeView: View {
     }
 
     private func emptyText(title: String, subtitle: String) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Text(title)
-                .font(.headline)
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(PulseTheme.ink)
             Text(subtitle)
-                .font(.subheadline)
+                .font(.system(size: 16))
                 .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity)

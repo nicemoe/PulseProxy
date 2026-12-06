@@ -104,6 +104,7 @@ struct FlowDetailView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(PulseTheme.accent)
                     }
                 }
             }

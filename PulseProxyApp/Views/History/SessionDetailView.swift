@@ -37,12 +37,12 @@ struct SessionDetailView: View {
                 .listSectionSeparator(.hidden)
 
                 if flows.isEmpty {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10) {
                         Text("没有匹配的请求")
-                            .font(.headline)
+                            .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(PulseTheme.ink)
                         Text("修改关键词或清除筛选条件")
-                            .font(.subheadline)
+                            .font(.system(size: 16))
                             .foregroundStyle(PulseTheme.inkSecondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -87,6 +87,7 @@ struct SessionDetailView: View {
                 if let harExportURL {
                     ShareLink(item: harExportURL) {
                         Image(systemName: "square.and.arrow.up")
+                            .foregroundStyle(PulseTheme.accent)
                     }
                     .accessibilityLabel("导出 HAR")
                 }
@@ -97,6 +98,7 @@ struct SessionDetailView: View {
                     Image(systemName: query.hasActiveFilters
                           ? "line.3.horizontal.decrease.circle.fill"
                           : "line.3.horizontal.decrease.circle")
+                        .foregroundStyle(PulseTheme.accent)
                 }
             }
         }

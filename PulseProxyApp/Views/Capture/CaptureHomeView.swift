@@ -122,6 +122,7 @@ struct CaptureHomeView: View {
                         showNewComposer = true
                     } label: {
                         Image(systemName: "arrow.clockwise.circle")
+                            .foregroundStyle(PulseTheme.accent)
                     }
                     .accessibilityLabel("重放 / 新建调试请求")
 
@@ -131,6 +132,7 @@ struct CaptureHomeView: View {
                         Image(systemName: viewModel.query.hasActiveFilters
                               ? "line.3.horizontal.decrease.circle.fill"
                               : "line.3.horizontal.decrease.circle")
+                            .foregroundStyle(PulseTheme.accent)
                     }
                     .accessibilityLabel("筛选")
                 }
@@ -403,31 +405,31 @@ struct CaptureHomeView: View {
     // MARK: - Empty State
 
     private var emptyStateView: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Text(viewModel.query.hasActiveFilters ? "没有符合条件的请求" : "暂无请求")
-                .font(.headline)
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(PulseTheme.ink)
 
             Text(viewModel.query.hasActiveFilters
                  ? "修改关键词或清除筛选条件"
                  : "开启抓包后切换到 Safari 或目标 App")
-                .font(.subheadline)
+                .font(.system(size: 16))
                 .foregroundStyle(PulseTheme.inkSecondary)
                 .multilineTextAlignment(.center)
 
             if !viewModel.query.hasActiveFilters {
-                HStack(spacing: 20) {
+                HStack(spacing: 24) {
                     Button("生成示例数据") { viewModel.seedSampleData() }
                     Button("发送测试请求") { viewModel.sendLiveTestRequest() }
                 }
-                .font(.subheadline)
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(PulseTheme.accent)
                 .buttonStyle(.plain)
-                .padding(.top, 6)
+                .padding(.top, 8)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .padding(.vertical, 52)
     }
 }
 
