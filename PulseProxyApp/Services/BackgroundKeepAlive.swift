@@ -41,10 +41,10 @@ final class BackgroundKeepAlive: NSObject, @unchecked Sendable {
     func start() {
         isEnabled = true
         preparePlayerIfNeeded()
-        // If already in background, start immediately
-        if UIApplication.shared.applicationState == .background {
-            activateSilentAudio()
-        }
+        // MUST start while in the foreground: iOS refuses to activate an audio session
+        // from the background, so starting only in didEnterBackground is unreliable and
+        // the app gets suspended -> proxy dies -> device loses network.
+        activateSilentAudio()
     }
 
     func stop() {
@@ -79,13 +79,16 @@ final class BackgroundKeepAlive: NSObject, @unchecked Sendable {
 
     @objc private func handleDidEnterBackground() {
         guard isEnabled else { return }
-        activateSilentAudio()
+        // Should already be playing; re-assert in case it was stopped.
+        if audioPlayer?.isPlaying != true {
+            activateSilentAudio()
+        }
     }
 
     @objc private func handleDidBecomeActive() {
-        guard isEnabled else { return }
-        audioPlayer?.pause()
-        try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
+        // Keep playing continuously while capture is on (mixWithOthers, volume 0).
+        guard isEnabled, audioPlayer?.isPlaying != true else { return }
+        activateSilentAudio()
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
@@ -95,7 +98,7 @@ final class BackgroundKeepAlive: NSObject, @unchecked Sendable {
               let type = AVAudioSession.InterruptionType(rawValue: typeValue) else {
             return
         }
-        if type == .ended && UIApplication.shared.applicationState == .background {
+        if type == .ended {
             activateSilentAudio()
         }
     }
