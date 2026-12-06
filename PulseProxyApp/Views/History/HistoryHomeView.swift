@@ -5,12 +5,11 @@ struct HistoryHomeView: View {
     @State private var renamingSession: CaptureSession?
     @State private var renameText = ""
 
+    private let rowInsets = EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20)
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Global Search Scope Picker (visible whenever user is searching or filtering)
-                scopeHeader
-
+            Group {
                 if viewModel.isSearchMode {
                     searchResultsList
                 } else {
@@ -18,7 +17,7 @@ struct HistoryHomeView: View {
                 }
             }
             .background(PulseTheme.background)
-            .navigationTitle("历史抓包")
+            .navigationTitle("历史")
             .searchable(
                 text: $viewModel.query.text,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -28,7 +27,7 @@ struct HistoryHomeView: View {
                 viewModel.performSearch()
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         viewModel.isShowingFilterSheet = true
                     } label: {
@@ -36,8 +35,10 @@ struct HistoryHomeView: View {
                               ? "line.3.horizontal.decrease.circle.fill"
                               : "line.3.horizontal.decrease.circle")
                     }
+                    .accessibilityLabel("筛选")
                 }
             }
+            .tint(.primary)
             .sheet(isPresented: $viewModel.isShowingFilterSheet) {
                 FilterSheetView(query: $viewModel.query)
             }
@@ -47,7 +48,7 @@ struct HistoryHomeView: View {
             .navigationDestination(for: String.self) { flowId in
                 FlowDetailView(flowId: flowId)
             }
-            .alert("重命名抓包会话", isPresented: Binding(
+            .alert("重命名", isPresented: Binding(
                 get: { renamingSession != nil },
                 set: { if !$0 { renamingSession = nil } }
             )) {
@@ -71,17 +72,19 @@ struct HistoryHomeView: View {
 
     private var searchPlaceholder: String {
         switch viewModel.query.scope {
-        case .all: return "全局搜索域名、路径、请求/响应内容…"
-        case .domain: return "按域名搜索（如 api.github.com）…"
-        case .path: return "按接口路径或 Query 搜索…"
-        case .content: return "按请求体 / 响应体内容搜索…"
-        case .headers: return "按 Header 名称或值搜索…"
+        case .all: return "搜索域名、路径或内容"
+        case .domain: return "按域名搜索"
+        case .path: return "按路径或 Query 搜索"
+        case .content: return "按请求体 / 响应体搜索"
+        case .headers: return "按 Header 搜索"
         }
     }
 
-    private var scopeHeader: some View {
+    // MARK: - Scope chips
+
+    private var scopeChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(SearchScope.allCases) { scope in
                     let active = viewModel.query.scope == scope
                     Button {
@@ -92,114 +95,134 @@ struct HistoryHomeView: View {
                             .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(
-                                active ? Color.primary : PulseTheme.surface,
-                                in: Capsule()
-                            )
+                            .background(active ? Color.primary : PulseTheme.surface, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
 
                 if viewModel.query.hasActiveFilters {
-                    Button("清除筛选") {
+                    Button("清除") {
                         viewModel.query = FlowSearchQuery(limit: 400)
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 4)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
         }
+        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+        .listRowSeparator(.hidden)
     }
 
-    // MARK: - Search Results View
+    // MARK: - Search results
 
     private var searchResultsList: some View {
-        Group {
+        List {
+            scopeChips
+
             if viewModel.isSearching && viewModel.searchResults.isEmpty {
-                ProgressView("搜索历史记录中…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+                .padding(.vertical, 40)
+                .listRowSeparator(.hidden)
             } else if viewModel.searchResults.isEmpty {
-                ContentUnavailableView.search(text: viewModel.query.text)
+                emptyText(title: "没有匹配的请求", subtitle: "换个关键词，或切换搜索范围")
             } else {
-                List {
-                    Section {
-                        ForEach(viewModel.searchResults) { flow in
-                            NavigationLink(value: flow.id) {
-                                FlowRowView(
-                                    flow: flow,
-                                    matchContext: viewModel.matchContext(for: flow)
-                                )
+                Section {
+                    ForEach(viewModel.searchResults) { flow in
+                        NavigationLink(value: flow.id) {
+                            FlowRowView(flow: flow, matchContext: viewModel.matchContext(for: flow))
+                        }
+                        .listRowInsets(rowInsets)
+                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                viewModel.deleteFlow(flow)
+                            } label: {
+                                Label("删除", systemImage: "trash")
                             }
+                        }
+                    }
+                } header: {
+                    sectionHeader("\(viewModel.searchResults.count) 条匹配")
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    // MARK: - Sessions
+
+    private var sessionsList: some View {
+        List {
+            scopeChips
+
+            if viewModel.sessions.isEmpty {
+                emptyText(title: "暂无记录", subtitle: "每次抓包都会自动保存在这里")
+            } else {
+                ForEach(groupedSessions, id: \.title) { group in
+                    Section {
+                        ForEach(group.items) { session in
+                            NavigationLink(value: session) {
+                                SessionRowView(session: session, compactTitle: group.compact)
+                            }
+                            .listRowInsets(rowInsets)
+                            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
-                                    viewModel.deleteFlow(flow)
+                                    viewModel.deleteSession(session)
                                 } label: {
                                     Label("删除", systemImage: "trash")
                                 }
+                                Button {
+                                    renameText = session.title
+                                    renamingSession = session
+                                } label: {
+                                    Label("重命名", systemImage: "pencil")
+                                }
+                                .tint(.gray)
                             }
                         }
                     } header: {
-                        HStack {
-                            Text("匹配结果（跨全部历史会话）")
-                            Spacer()
-                            Text("\(viewModel.searchResults.count) 条")
-                                .font(.system(.caption, design: .monospaced))
-                        }
+                        sectionHeader(group.title)
                     }
-                }
-                .listStyle(.insetGrouped)
-            }
-        }
-    }
-
-    // MARK: - Sessions List View
-
-    private var sessionsList: some View {
-        Group {
-            if viewModel.sessions.isEmpty {
-                ContentUnavailableView(
-                    "暂无历史抓包记录",
-                    systemImage: "clock.arrow.circlepath",
-                    description: Text("每次开启抓包或重放请求都会自动归档到这里，并支持按域名、Header 和正文内容全文检索。")
-                )
-            } else {
-                List {
-                    ForEach(groupedSessions, id: \.title) { group in
-                        Section(group.title) {
-                            ForEach(group.items) { session in
-                                NavigationLink(value: session) {
-                                    SessionRowView(session: session)
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) {
-                                        viewModel.deleteSession(session)
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
-                                    Button {
-                                        renameText = session.title
-                                        renamingSession = session
-                                    } label: {
-                                        Label("重命名", systemImage: "pencil")
-                                    }
-                                    .tint(.indigo)
-                                }
-                            }
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .refreshable {
-                    viewModel.reloadSessions()
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .refreshable {
+            viewModel.reloadSessions()
+        }
     }
 
-    private var groupedSessions: [(title: String, items: [CaptureSession])] {
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+            .padding(.horizontal, 4)
+    }
+
+    private func emptyText(title: String, subtitle: String) -> some View {
+        VStack(spacing: 8) {
+            Text(title)
+                .font(.headline)
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 56)
+        .listRowSeparator(.hidden)
+    }
+
+    /// `compact` = today / yesterday, where the time alone is enough.
+    private var groupedSessions: [(title: String, compact: Bool, items: [CaptureSession])] {
         let cal = Calendar.current
         var today: [CaptureSession] = []
         var yesterday: [CaptureSession] = []
@@ -215,54 +238,88 @@ struct HistoryHomeView: View {
             }
         }
 
-        var result: [(String, [CaptureSession])] = []
-        if !today.isEmpty { result.append(("今天", today)) }
-        if !yesterday.isEmpty { result.append(("昨天", yesterday)) }
-        if !earlier.isEmpty { result.append(("更早", earlier)) }
+        var result: [(String, Bool, [CaptureSession])] = []
+        if !today.isEmpty { result.append(("今天", true, today)) }
+        if !yesterday.isEmpty { result.append(("昨天", true, yesterday)) }
+        if !earlier.isEmpty { result.append(("更早", false, earlier)) }
         return result
     }
 }
 
+// MARK: - Session row
+
 private struct SessionRowView: View {
     let session: CaptureSession
+    let compactTitle: Bool
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    private static let dateTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "M月d日 HH:mm"
+        return f
+    }()
+
+    /// Default (date-time) names are shortened to the time under 今天/昨天; custom names are kept.
+    private var displayTitle: String {
+        let isDefaultName = session.title == CaptureDatabase.sessionTitle(for: session.startedAt)
+            || session.title.range(of: #"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$"#, options: .regularExpression) != nil
+            || session.title.range(of: #"^\d{2}-\d{2} \d{2}:\d{2}$"#, options: .regularExpression) != nil
+        guard isDefaultName else { return session.title }
+        return compactTitle
+            ? Self.timeFormatter.string(from: session.startedAt)
+            : Self.dateTimeFormatter.string(from: session.startedAt)
+    }
+
+    private var durationText: String? {
+        guard let end = session.endedAt else { return nil }
+        let s = max(0, Int(end.timeIntervalSince(session.startedAt)))
+        if s < 60 { return "\(s) 秒" }
+        if s < 3600 { return "\(s / 60) 分钟" }
+        return String(format: "%d 小时 %d 分", s / 3600, (s % 3600) / 60)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if session.isActive {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 7, height: 7)
-                }
-                Text(session.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Spacer()
-                Text("\(session.requestCount) 条")
-                    .font(.system(.caption, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(PulseTheme.accent)
-            }
-
-            HStack(spacing: 8) {
-                Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file))
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-
-            if !session.sampleHosts.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(session.sampleHosts, id: \.self) { host in
-                            TagPill(text: host)
-                        }
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(displayTitle)
+                        .font(.body.weight(.medium))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    if session.isActive {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 6, height: 6)
                     }
                 }
+
+                Text(session.sampleHosts.isEmpty ? "无请求" : session.sampleHosts.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("\(session.requestCount)")
+                    .font(.body)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                Text([durationText, ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file)]
+                        .compactMap { $0 }
+                        .joined(separator: " · "))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 }

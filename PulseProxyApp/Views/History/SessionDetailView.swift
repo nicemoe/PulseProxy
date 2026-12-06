@@ -15,18 +15,35 @@ struct SessionDetailView: View {
 
     var body: some View {
         List {
+            Section {
+                HStack(spacing: 16) {
+                    summaryItem("\(session.requestCount)", "请求")
+                    summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
+                    summaryItem(session.startedAt.formatted(date: .omitted, time: .shortened), "开始")
+                    Spacer(minLength: 0)
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 12, trailing: 20))
+                .listRowSeparator(.hidden)
+            }
+
             if flows.isEmpty {
-                ContentUnavailableView(
-                    "无匹配请求",
-                    systemImage: "magnifyingglass",
-                    description: Text("该会话中没有符合当前搜索或筛选条件的请求。")
-                )
-                .listRowBackground(Color.clear)
+                VStack(spacing: 8) {
+                    Text("没有匹配的请求")
+                        .font(.headline)
+                    Text("修改关键词或清除筛选条件")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 56)
+                .listRowSeparator(.hidden)
             } else {
                 ForEach(flows) { flow in
                     NavigationLink(value: flow.id) {
                         FlowRowView(flow: flow)
                     }
+                    .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             CaptureDatabase.shared.deleteFlow(id: flow.id)
@@ -38,10 +55,12 @@ struct SessionDetailView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(PulseTheme.background)
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query.text, prompt: "在当前会话中搜索域名、路径或内容…")
+        .searchable(text: $query.text, prompt: "在本会话中搜索")
         .onChange(of: query) { _, _ in
             loadFlows()
         }
@@ -69,6 +88,18 @@ struct SessionDetailView: View {
         .onAppear {
             loadFlows()
             prepareHARExport()
+        }
+    }
+
+    private func summaryItem(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
