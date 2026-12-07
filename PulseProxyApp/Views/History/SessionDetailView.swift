@@ -81,6 +81,7 @@ struct SessionDetailView: View {
                     ShareLink(item: harExportURL) {
                         PulseToolbarLineIcon(systemName: "square.and.arrow.up")
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("导出 HAR")
                 }
 
@@ -92,6 +93,7 @@ struct SessionDetailView: View {
                         active: query.hasActiveFilters
                     )
                 }
+                .buttonStyle(.plain)
             }
         }
         .sheet(isPresented: $showFilterSheet) {

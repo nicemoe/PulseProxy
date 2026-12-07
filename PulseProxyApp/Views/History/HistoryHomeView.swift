@@ -37,6 +37,7 @@ struct HistoryHomeView: View {
                             active: viewModel.query.hasActiveFilters
                         )
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("筛选")
                 }
             }

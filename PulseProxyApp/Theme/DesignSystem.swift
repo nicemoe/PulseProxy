@@ -270,23 +270,28 @@ struct PulseChip: View {
     }
 }
 
-/// Minimalist borderless toolbar line icon (no heavy background circle or drop shadow, matching Sign).
+/// Minimalist flat circular toolbar button (32×32 whisper-light circle + 0.5pt hairline, zero drop shadow or 3D gloss).
 struct PulseToolbarLineIcon: View {
     let systemName: String
     var active: Bool = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
+            Circle()
+                .fill(active ? PulseTheme.accent.opacity(0.13) : PulseTheme.surface)
+
+            Circle()
+                .strokeBorder(
+                    active ? PulseTheme.accent.opacity(0.30) : PulseTheme.hairline,
+                    lineWidth: 0.6
+                )
+
             Image(systemName: systemName)
-                .font(.system(size: 15.5, weight: .medium))
+                .font(.system(size: 13.5, weight: .medium))
                 .foregroundStyle(PulseTheme.accent)
-            if active {
-                Circle()
-                    .fill(PulseTheme.accent)
-                    .frame(width: 6, height: 6)
-                    .offset(x: 3, y: -2)
-            }
         }
+        .frame(width: 32, height: 32)
+        .contentShape(Circle())
     }
 }
 

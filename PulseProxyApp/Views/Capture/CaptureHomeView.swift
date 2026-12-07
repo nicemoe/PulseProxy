@@ -124,6 +124,7 @@ struct CaptureHomeView: View {
                     } label: {
                         PulseToolbarLineIcon(systemName: "paperplane")
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("新建 / 重放请求")
                 }
 
@@ -136,6 +137,7 @@ struct CaptureHomeView: View {
                             active: viewModel.query.hasActiveFilters
                         )
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("筛选")
                 }
             }
