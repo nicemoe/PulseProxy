@@ -15,90 +15,79 @@ struct CaptureHomeView: View {
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    PulseInlineSearchBar(text: $viewModel.query.text, placeholder: "搜索域名、路径或内容")
-                    PulseDivider()
+                List {
+                    Section {
+                        statusHeader
+                            .listRowInsets(EdgeInsets(top: 8, leading: PulseTheme.inset, bottom: 6, trailing: PulseTheme.inset))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
 
-                    List {
-                        Section {
-                            compactCaptureCard
-                                .listRowInsets(EdgeInsets(top: 10, leading: PulseTheme.inset, bottom: 6, trailing: PulseTheme.inset))
+                        listSearchBar
+                            .listRowInsets(EdgeInsets(top: 0, leading: PulseTheme.inset, bottom: 6, trailing: PulseTheme.inset))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+
+                        quickFilterStrip
+                            .listRowInsets(EdgeInsets(top: 0, leading: PulseTheme.inset, bottom: 4, trailing: PulseTheme.inset))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+
+                        if viewModel.flows.isEmpty {
+                            emptyStateView
+                                .listRowInsets(rowInsets)
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
-
-                            quickFilterStrip
-                                .listRowInsets(EdgeInsets(top: 2, leading: PulseTheme.inset, bottom: 6, trailing: PulseTheme.inset))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-
-                            PulseDivider()
-                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-
-                            if viewModel.flows.isEmpty {
-                                emptyStateView
-                                    .listRowInsets(rowInsets)
-                                    .listRowSeparator(.hidden)
-                                    .listRowBackground(Color.clear)
-                            } else {
-                                let lastFlowId = viewModel.flows.last?.id
-                                ForEach(viewModel.flows) { flow in
-                                    NavigationLink(value: flow.id) {
-                                        FlowRowView(
-                                            flow: flow,
-                                            isReplaying: viewModel.isReplayingFlowId == flow.id
-                                        )
+                        } else {
+                            let lastFlowId = viewModel.flows.last?.id
+                            ForEach(viewModel.flows) { flow in
+                                NavigationLink(value: flow.id) {
+                                    FlowRowView(
+                                        flow: flow,
+                                        isReplaying: viewModel.isReplayingFlowId == flow.id
+                                    )
+                                }
+                                .pulseCleanRow(isLast: flow.id == lastFlowId)
+                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                    Button {
+                                        viewModel.quickReplay(flow)
+                                    } label: {
+                                        Label("重放", systemImage: "arrow.clockwise")
                                     }
-                                    .pulseCleanRow(isLast: flow.id == lastFlowId)
-                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        Button {
-                                            viewModel.quickReplay(flow)
-                                        } label: {
-                                            Label("重放", systemImage: "arrow.clockwise")
-                                        }
-                                        .tint(PulseTheme.accent)
+                                    .tint(PulseTheme.accent)
 
-                                        Button {
-                                            let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
-                                            replayDraft = ReplayRequestDraft(from: full)
-                                        } label: {
-                                            Label("编辑", systemImage: "slider.horizontal.below.rectangle")
-                                        }
-                                        .tint(.indigo)
+                                    Button {
+                                        let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
+                                        replayDraft = ReplayRequestDraft(from: full)
+                                    } label: {
+                                        Label("编辑", systemImage: "slider.horizontal.below.rectangle")
                                     }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button(role: .destructive) {
-                                            viewModel.deleteFlow(flow)
-                                        } label: {
-                                            Label("删除", systemImage: "trash")
-                                        }
+                                    .tint(.indigo)
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        viewModel.deleteFlow(flow)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
 
-                                        Button {
-                                            let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
-                                            UIPasteboard.general.string = CurlExporter.toCurl(full)
-                                            viewModel.showToast("已复制 cURL 命令")
-                                        } label: {
-                                            Label("cURL", systemImage: "terminal")
-                                        }
-                                        .tint(.gray)
+                                    Button {
+                                        let full = CaptureDatabase.shared.fetchFlow(id: flow.id) ?? flow
+                                        UIPasteboard.general.string = CurlExporter.toCurl(full)
+                                        viewModel.showToast("已复制 cURL 命令")
+                                    } label: {
+                                        Label("cURL", systemImage: "terminal")
                                     }
+                                    .tint(.gray)
                                 }
                             }
                         }
-                        .listSectionSeparator(.hidden)
                     }
-                    .pulseListStyle()
-                    .listSectionSpacing(0)
-                    .contentMargins(.top, 0, for: .scrollContent)
-                    .scrollDismissesKeyboard(.interactively)
-                    .refreshable {
-                        vpnManager.refreshSystemProxySummary()
-                        viewModel.reload()
-                        viewModel.refreshCATrustStatus()
-                    }
+                    .listSectionSeparator(.hidden)
                 }
-                .background(PulseTheme.background)
+                .pulseListStyle()
+                .listSectionSpacing(0)
+                .contentMargins(.top, 0, for: .scrollContent)
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: viewModel.query) { _, _ in
                     viewModel.reload()
                 }
@@ -114,6 +103,11 @@ struct CaptureHomeView: View {
                         vpnManager.refreshSystemProxySummary()
                         viewModel.reload()
                     }
+                }
+                .refreshable {
+                    vpnManager.refreshSystemProxySummary()
+                    viewModel.reload()
+                    viewModel.refreshCATrustStatus()
                 }
 
                 if let toast = viewModel.toastMessage {
@@ -193,103 +187,40 @@ struct CaptureHomeView: View {
         }
     }
 
-    // MARK: - 极简轻量抓包控制条（去掉厚重纯色大砖块，与 Sign 轻卡片+胶囊按钮风格统一）
+    // MARK: - Capture Control Header (原版醒目 64pt 抓包主开关 + 单行状态条)
 
-    private var compactCaptureCard: some View {
-        let running = vpnManager.isRunning
-        let trusted = viewModel.caTrustStatus.isTrusted
-        let stateColor: Color = running ? PulseTheme.live : PulseTheme.accent
+    private var statusHeader: some View {
+        VStack(spacing: 11) {
+            powerActionBar
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(stateColor.opacity(0.10))
-                        .frame(width: 40, height: 40)
-
-                    if vpnManager.isTransitioning {
-                        ProgressView()
-                            .tint(stateColor)
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: running ? "waveform" : "power")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(stateColor)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(vpnManager.isTransitioning ? vpnManager.statusLabel : (running ? "正在抓包" : "抓包已就绪"))
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(PulseTheme.ink)
-
-                        if running {
-                            Circle()
-                                .fill(PulseTheme.live)
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-
-                    HStack(spacing: 6) {
-                        if running, let start = vpnManager.connectedDate {
-                            TimelineView(.periodic(from: .now, by: 1)) { context in
-                                let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
-                                Text("\(formatElapsed(elapsed)) · 捕获 \(viewModel.stats.total) · 解密 \(viewModel.stats.decrypted)")
-                                    .font(.system(size: 12))
-                                    .monospacedDigit()
-                                    .foregroundStyle(PulseTheme.inkSecondary)
-                                    .lineLimit(1)
-                            }
-                        } else {
-                            Button {
-                                showCertSetup = true
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Circle()
-                                        .fill(trusted ? PulseTheme.live : Color.orange)
-                                        .frame(width: 5.5, height: 5.5)
-                                    Text(trusted ? "证书已信任" : "点击配置证书")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
-                                    if viewModel.stats.total > 0 {
-                                        Text("· 共 \(viewModel.stats.total) 条")
-                                            .font(.system(size: 12))
-                                            .monospacedDigit()
-                                            .foregroundStyle(PulseTheme.inkTertiary)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 6)
-
+            HStack(spacing: 6) {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    Task { await vpnManager.toggle() }
+                    showCertSetup = true
                 } label: {
-                    Text(running ? "停止" : "启动")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(running ? PulseTheme.live : PulseTheme.accent)
-                        .frame(width: 64, height: 31)
-                        .background(
-                            (running ? PulseTheme.live : PulseTheme.accent).opacity(0.12),
-                            in: Capsule()
-                        )
+                    let trusted = viewModel.caTrustStatus.isTrusted
+                    HStack(spacing: 4) {
+                        Image(systemName: trusted ? "checkmark.seal.fill" : "exclamationmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(trusted ? PulseTheme.live : Color.orange)
+                        Text(trusted ? "证书已信任" : "证书未信任")
+                            .font(.footnote)
+                            .foregroundStyle(trusted ? PulseTheme.inkSecondary : Color.orange)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(PulseTheme.inkTertiary)
+                    }
                 }
                 .buttonStyle(.plain)
-                .disabled(vpnManager.isTransitioning)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 5) {
+                    statCapsule(label: "捕获", value: viewModel.stats.total, color: PulseTheme.accent)
+                    statCapsule(label: "解密", value: viewModel.stats.decrypted, color: PulseTheme.live)
+                    statCapsule(label: "异常", value: viewModel.stats.errors, color: Color.orange)
+                }
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 11)
-            .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(PulseTheme.hairline, lineWidth: 0.5)
-            )
 
             if let proxyErr = vpnManager.diagnostics?.lastError ?? vpnManager.lastSyncError, vpnManager.isRunning {
                 PulseNotice(systemImage: "exclamationmark.triangle", text: proxyErr, tint: .red)
@@ -298,11 +229,129 @@ struct CaptureHomeView: View {
             if vpnManager.manualProxyMode {
                 PulseNotice(
                     systemImage: "wifi",
-                    text: "手动代理：设置 → 无线局域网 → ⓘ → 配置代理 → 手动 127.0.0.1:\(String(vpnManager.activeProxyPort))",
+                    text: "手动代理模式：设置 → 无线局域网 → ⓘ → 配置代理 → 手动，服务器 127.0.0.1，端口 \(String(vpnManager.activeProxyPort))",
                     tint: .orange
                 )
             }
+
+            PulseDivider()
+                .padding(.top, 2)
         }
+    }
+
+    /// Prominent 64pt hero action bar: Sky Blue when idle, Emerald Green while capturing.
+    private var powerActionBar: some View {
+        let running = vpnManager.isRunning
+
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Task { await vpnManager.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.20))
+                        .frame(width: 40, height: 40)
+
+                    if vpnManager.isTransitioning {
+                        ProgressView()
+                            .tint(Color.white)
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "power")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Color.white)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vpnManager.isTransitioning
+                         ? vpnManager.statusLabel
+                         : (running ? "正在抓包" : "开始抓包"))
+                        .font(.system(size: 16.5, weight: .semibold))
+                        .foregroundStyle(Color.white)
+
+                    if running, let start = vpnManager.connectedDate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
+                            Text("已运行 \(formatElapsed(elapsed)) · 127.0.0.1:\(String(vpnManager.activeProxyPort))")
+                                .font(.system(size: 12))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.white.opacity(0.86))
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("本机 HTTP / HTTPS 流量捕获")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.white.opacity(0.86))
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                if !vpnManager.isTransitioning {
+                    Text(running ? "停止" : "GO")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.20), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 64)
+            .frame(maxWidth: .infinity)
+            .background(
+                running ? PulseTheme.live : PulseTheme.accent,
+                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+            )
+            .animation(.easeInOut(duration: 0.18), value: running)
+        }
+        .buttonStyle(.plain)
+        .disabled(vpnManager.isTransitioning)
+        .accessibilityLabel(running ? "停止抓包" : "开始抓包")
+    }
+
+    private var listSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.footnote)
+                .foregroundStyle(PulseTheme.inkSecondary)
+
+            TextField("搜索域名、路径或内容", text: $viewModel.query.text)
+                .font(.subheadline)
+                .foregroundStyle(PulseTheme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+
+            if !viewModel.query.text.isEmpty {
+                Button {
+                    viewModel.query.text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(PulseTheme.inkTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func statCapsule(label: String, value: Int, color: Color) -> some View {
+        Text("\(label) \(value)")
+            .font(.system(size: 11.5, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.10), in: Capsule())
     }
 
     private func formatElapsed(_ seconds: Int) -> String {
@@ -366,7 +415,7 @@ struct CaptureHomeView: View {
 
             Text(viewModel.query.hasActiveFilters
                  ? "修改关键词或清除筛选条件"
-                 : "点击上方「启动」后切换到浏览器或目标应用")
+                 : "开启抓包后切换到浏览器或目标应用")
                 .font(.system(size: 13))
                 .foregroundStyle(PulseTheme.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -389,7 +438,7 @@ struct CaptureHomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 64)
+        .padding(.vertical, 56)
     }
 }
 

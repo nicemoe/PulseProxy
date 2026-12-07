@@ -44,7 +44,7 @@ struct SettingsHomeView: View {
                     }
 
                     Toggle("HTTPS 解密", isOn: $viewModel.settings.enableHTTPSDecryption)
-                        .tint(PulseTheme.accent)
+                        .tint(PulseTheme.live)
                         .onChange(of: viewModel.settings.enableHTTPSDecryption) { _, _ in
                             viewModel.saveSettings()
                         }
@@ -63,7 +63,7 @@ struct SettingsHomeView: View {
                     }
 
                     Toggle("忽略服务器证书错误", isOn: $viewModel.settings.allowInsecureUpstreamTLS)
-                        .tint(PulseTheme.accent)
+                        .tint(PulseTheme.live)
                         .onChange(of: viewModel.settings.allowInsecureUpstreamTLS) { _, _ in
                             viewModel.saveSettings()
                         }
