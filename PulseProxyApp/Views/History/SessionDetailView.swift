@@ -79,7 +79,7 @@ struct SessionDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let harExportURL {
                     ShareLink(item: harExportURL) {
-                        PulseToolbarLineIcon(systemName: "square.and.arrow.up")
+                        PulseToolbarLineIcon(kind: .share)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("导出 HAR")
@@ -89,7 +89,7 @@ struct SessionDetailView: View {
                     showFilterSheet = true
                 } label: {
                     PulseToolbarLineIcon(
-                        systemName: "line.3.horizontal.decrease",
+                        kind: .filter,
                         active: query.hasActiveFilters
                     )
                 }

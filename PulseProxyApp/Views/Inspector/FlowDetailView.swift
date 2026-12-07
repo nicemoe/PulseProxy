@@ -103,7 +103,7 @@ struct FlowDetailView: View {
                             }
                         }
                     } label: {
-                        PulseToolbarLineIcon(systemName: "ellipsis")
+                        PulseToolbarLineIcon(kind: .more)
                     }
                     .buttonStyle(.plain)
                 }

@@ -272,28 +272,127 @@ struct PulseChip: View {
     }
 }
 
-/// Minimalist flat circular toolbar button (32×32 whisper-light circle + 0.5pt hairline, zero drop shadow or 3D gloss).
+enum PulseToolbarIconKind {
+    case add
+    case filter
+    case share
+    case more
+}
+
+/// Borderless 8% soft sky-blue 32×32 circular toolbar button with dead-centered symmetrical 1.55pt linear vector glyphs.
+/// Rendered at @3x with `.alwaysOriginal` so SwiftUI `Button`, `Menu`, and `ShareLink` in `ToolbarItem` never strip the circle.
 struct PulseToolbarLineIcon: View {
-    let systemName: String
+    let kind: PulseToolbarIconKind
     var active: Bool = false
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(active ? PulseTheme.accent.opacity(0.13) : PulseTheme.surface)
+        Image(uiImage: Self.renderImage(kind: kind, active: active, isDark: colorScheme == .dark))
+            .frame(width: 32, height: 32)
+            .contentShape(Circle())
+    }
 
-            Circle()
-                .strokeBorder(
-                    active ? PulseTheme.accent.opacity(0.30) : PulseTheme.hairline,
-                    lineWidth: 0.6
-                )
+    private static func renderImage(kind: PulseToolbarIconKind, active: Bool, isDark: Bool) -> UIImage {
+        let size = CGSize(width: 32, height: 32)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3.0
+        format.opaque = false
 
-            Image(systemName: systemName)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(PulseTheme.accent)
+        let accent = UIColor(red: 0.231, green: 0.431, blue: 0.961, alpha: 1.0) // #3B6EF5
+        let circleFill: UIColor = active
+            ? accent
+            : accent.withAlphaComponent(isDark ? 0.16 : 0.08)
+        let strokeColor: UIColor = active ? .white : accent
+
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let img = renderer.image { ctx in
+            let cg = ctx.cgContext
+            cg.setAllowsAntialiasing(true)
+            cg.setShouldAntialias(true)
+
+            // 1. Borderless soft sky-blue circular disc
+            cg.setFillColor(circleFill.cgColor)
+            cg.fillEllipse(in: CGRect(x: 0, y: 0, width: 32, height: 32))
+
+            // 2. Symmetrical minimalist linear glyph
+            strokeColor.setStroke()
+            strokeColor.setFill()
+            cg.setStrokeColor(strokeColor.cgColor)
+            cg.setFillColor(strokeColor.cgColor)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+
+            switch kind {
+            case .add:
+                // Upright dead-centered "+" (11pt span)
+                cg.setLineWidth(1.6)
+                cg.move(to: CGPoint(x: 16.0, y: 10.5))
+                cg.addLine(to: CGPoint(x: 16.0, y: 21.5))
+                cg.move(to: CGPoint(x: 10.5, y: 16.0))
+                cg.addLine(to: CGPoint(x: 21.5, y: 16.0))
+                cg.strokePath()
+
+            case .filter:
+                // Symmetrical dual-track horizontal sliders with hollow circular knobs
+                cg.setLineWidth(1.5)
+                let minX: CGFloat = 9.5
+                let maxX: CGFloat = 22.5
+                let knobR: CGFloat = 2.05
+
+                // Top track (y = 12.6, knob at x = 18.2)
+                let topY: CGFloat = 12.6
+                let topK: CGFloat = 18.2
+                cg.move(to: CGPoint(x: minX, y: topY))
+                cg.addLine(to: CGPoint(x: topK - knobR, y: topY))
+                cg.move(to: CGPoint(x: topK + knobR, y: topY))
+                cg.addLine(to: CGPoint(x: maxX, y: topY))
+                cg.strokePath()
+                cg.strokeEllipse(in: CGRect(x: topK - knobR, y: topY - knobR, width: knobR * 2, height: knobR * 2))
+
+                // Bottom track (y = 19.4, knob at x = 13.8)
+                let botY: CGFloat = 19.4
+                let botK: CGFloat = 13.8
+                cg.move(to: CGPoint(x: minX, y: botY))
+                cg.addLine(to: CGPoint(x: botK - knobR, y: botY))
+                cg.move(to: CGPoint(x: botK + knobR, y: botY))
+                cg.addLine(to: CGPoint(x: maxX, y: botY))
+                cg.strokePath()
+                cg.strokeEllipse(in: CGRect(x: botK - knobR, y: botY - knobR, width: knobR * 2, height: knobR * 2))
+
+            case .share:
+                // Optically centered minimalist export tray + upward arrow
+                cg.setLineWidth(1.5)
+                // Open U-tray with smooth rounded bottom corners
+                let tray = UIBezierPath()
+                tray.move(to: CGPoint(x: 10.4, y: 16.6))
+                tray.addLine(to: CGPoint(x: 10.4, y: 19.3))
+                tray.addQuadCurve(to: CGPoint(x: 12.6, y: 21.5), controlPoint: CGPoint(x: 10.4, y: 21.5))
+                tray.addLine(to: CGPoint(x: 19.4, y: 21.5))
+                tray.addQuadCurve(to: CGPoint(x: 21.6, y: 19.3), controlPoint: CGPoint(x: 21.6, y: 21.5))
+                tray.addLine(to: CGPoint(x: 21.6, y: 16.6))
+                tray.lineWidth = 1.5
+                tray.lineCapStyle = .round
+                tray.lineJoinStyle = .round
+                tray.stroke()
+
+                // Upward shaft + chevron
+                cg.move(to: CGPoint(x: 16.0, y: 17.6))
+                cg.addLine(to: CGPoint(x: 16.0, y: 10.3))
+                cg.move(to: CGPoint(x: 13.1, y: 13.1))
+                cg.addLine(to: CGPoint(x: 16.0, y: 10.2))
+                cg.addLine(to: CGPoint(x: 18.9, y: 13.1))
+                cg.strokePath()
+
+            case .more:
+                // Three crisp symmetrical horizontal dots
+                let r: CGFloat = 1.35
+                for cx in [11.3, 16.0, 20.7] as [CGFloat] {
+                    cg.fillEllipse(in: CGRect(x: cx - r, y: 16.0 - r, width: r * 2, height: r * 2))
+                }
+            }
         }
-        .frame(width: 32, height: 32)
-        .contentShape(Circle())
+        return img.withRenderingMode(.alwaysOriginal)
     }
 }
 

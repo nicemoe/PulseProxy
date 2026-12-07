@@ -33,7 +33,7 @@ struct HistoryHomeView: View {
                         viewModel.isShowingFilterSheet = true
                     } label: {
                         PulseToolbarLineIcon(
-                            systemName: "line.3.horizontal.decrease",
+                            kind: .filter,
                             active: viewModel.query.hasActiveFilters
                         )
                     }

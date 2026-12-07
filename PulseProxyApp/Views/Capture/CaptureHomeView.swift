@@ -122,7 +122,7 @@ struct CaptureHomeView: View {
                     Button {
                         showNewComposer = true
                     } label: {
-                        PulseToolbarLineIcon(systemName: "paperplane")
+                        PulseToolbarLineIcon(kind: .add)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("新建 / 重放请求")
@@ -133,7 +133,7 @@ struct CaptureHomeView: View {
                         viewModel.isShowingFilterSheet = true
                     } label: {
                         PulseToolbarLineIcon(
-                            systemName: "line.3.horizontal.decrease",
+                            kind: .filter,
                             active: viewModel.query.hasActiveFilters
                         )
                     }
