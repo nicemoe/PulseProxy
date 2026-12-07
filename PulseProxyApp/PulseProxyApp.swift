@@ -43,11 +43,11 @@ struct PulseProxyApp: App {
         ] {
             itemAppearance.normal.iconColor = UIColor(PulseTheme.inkSecondary)
             itemAppearance.normal.titleTextAttributes = normalAttrs
-            itemAppearance.normal.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 1)
+            itemAppearance.normal.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: -1)
 
             itemAppearance.selected.iconColor = UIColor(PulseTheme.accent)
             itemAppearance.selected.titleTextAttributes = selectedAttrs
-            itemAppearance.selected.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 1)
+            itemAppearance.selected.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: -1)
         }
 
         let tabBar = UITabBar.appearance()

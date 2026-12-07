@@ -10,10 +10,8 @@ struct HistoryHomeView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                searchBar
-                    .padding(.horizontal, PulseTheme.inset)
-                    .padding(.top, 0)
-                    .padding(.bottom, 4)
+                PulseInlineSearchBar(text: $viewModel.query.text, placeholder: searchPlaceholder)
+                PulseDivider()
 
                 Group {
                     if viewModel.isSearchMode {
@@ -25,6 +23,7 @@ struct HistoryHomeView: View {
             }
             .background(PulseTheme.background)
             .navigationTitle("历史")
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: viewModel.query) { _, _ in
                 viewModel.performSearch()
             }
@@ -33,12 +32,11 @@ struct HistoryHomeView: View {
                     Button {
                         viewModel.isShowingFilterSheet = true
                     } label: {
-                        PulseToolbarCircleIcon(
-                            glyph: .filter,
+                        PulseToolbarLineIcon(
+                            systemName: "line.3.horizontal.decrease",
                             active: viewModel.query.hasActiveFilters
                         )
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("筛选")
                 }
             }
@@ -135,7 +133,7 @@ struct HistoryHomeView: View {
                 }
             }
         }
-        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 8, leading: PulseTheme.inset, bottom: 4, trailing: PulseTheme.inset))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }
@@ -159,7 +157,7 @@ struct HistoryHomeView: View {
                 emptyText(title: "没有匹配的请求", subtitle: "换个关键词，或切换搜索范围")
             } else {
                 PulseSectionHeader(title: "\(viewModel.searchResults.count) 条匹配")
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 2, trailing: 20))
+                    .listRowInsets(EdgeInsets(top: 4, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
 
@@ -197,7 +195,7 @@ struct HistoryHomeView: View {
             } else {
                 ForEach(Array(groupedSessions.enumerated()), id: \.element.title) { groupIdx, group in
                     PulseSectionHeader(title: group.title)
-                        .listRowInsets(EdgeInsets(top: groupIdx == 0 ? 4 : 14, leading: 20, bottom: 2, trailing: 20))
+                        .listRowInsets(EdgeInsets(top: groupIdx == 0 ? 4 : 14, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
 
@@ -241,16 +239,19 @@ struct HistoryHomeView: View {
     }
 
     private func emptyText(title: String, subtitle: String) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
+            Image(systemName: "clock")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(PulseTheme.inkTertiary)
             Text(title)
-                .font(.system(size: 17.5, weight: .semibold))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(PulseTheme.ink)
             Text(subtitle)
-                .font(.system(size: 14.5))
+                .font(.system(size: 13))
                 .foregroundStyle(PulseTheme.inkSecondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 52)
+        .padding(.vertical, 64)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }

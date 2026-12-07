@@ -15,44 +15,35 @@ struct SessionDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-                .padding(.horizontal, PulseTheme.inset)
-                .padding(.top, 4)
-                .padding(.bottom, 4)
+            PulseInlineSearchBar(text: $query.text, placeholder: "在本会话中搜索")
+            PulseDivider()
 
             List {
                 Section {
-                    VStack(spacing: 10) {
-                        HStack(spacing: 0) {
-                            summaryItem("\(session.requestCount)", "请求")
-                            summaryItem(ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file), "流量")
-                            summaryItem(session.startedAt.formatted(date: .omitted, time: .shortened), "开始")
-                        }
-                        PulseDivider()
-                    }
-                    .listRowInsets(EdgeInsets(top: 2, leading: PulseTheme.inset, bottom: 4, trailing: PulseTheme.inset))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-
                     if flows.isEmpty {
                         VStack(spacing: 8) {
                             Text("没有匹配的请求")
-                                .font(.system(size: 17.5, weight: .semibold))
+                                .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(PulseTheme.ink)
                             Text("修改关键词或清除筛选条件")
-                                .font(.system(size: 14.5))
+                                .font(.system(size: 13))
                                 .foregroundStyle(PulseTheme.inkSecondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 52)
+                        .padding(.vertical, 56)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     } else {
                         let lastFlowId = flows.last?.id
-                        PulseSectionHeader(title: "请求列表", trailing: "\(flows.count)")
-                            .listRowInsets(EdgeInsets(top: 4, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
+                        let sizeStr = ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file)
+                        let startStr = session.startedAt.formatted(date: .omitted, time: .shortened)
+                        PulseSectionHeader(
+                            title: "\(flows.count) 条请求 · \(sizeStr)",
+                            trailing: "始于 \(startStr)"
+                        )
+                        .listRowInsets(EdgeInsets(top: 8, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
 
                         ForEach(flows) { flow in
                             NavigationLink(value: flow.id) {
@@ -88,21 +79,19 @@ struct SessionDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let harExportURL {
                     ShareLink(item: harExportURL) {
-                        PulseToolbarCircleIcon(glyph: .export)
+                        PulseToolbarLineIcon(systemName: "square.and.arrow.up")
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("导出 HAR")
                 }
 
                 Button {
                     showFilterSheet = true
                 } label: {
-                    PulseToolbarCircleIcon(
-                        glyph: .filter,
+                    PulseToolbarLineIcon(
+                        systemName: "line.3.horizontal.decrease",
                         active: query.hasActiveFilters
                     )
                 }
-                .buttonStyle(.plain)
             }
         }
         .sheet(isPresented: $showFilterSheet) {

@@ -77,7 +77,7 @@ enum PulseTheme {
         dark:  (0.91, 0.93, 0.95, 0.10)
     )
 
-    static let inset: CGFloat = 20
+    static let inset: CGFloat = 15
 
     static func methodColor(_ method: String) -> Color {
         switch method.uppercased() {
@@ -248,7 +248,7 @@ struct PulseKeyValueList: View {
 
 // MARK: - Controls
 
-/// Soft surface when inactive, Clear Sky Blue when active.
+/// Soft surface when inactive, light sky-blue tint when active (featherweight, matching Sign).
 struct PulseChip: View {
     let title: String
     let active: Bool
@@ -257,277 +257,75 @@ struct PulseChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(active ? Color.white : PulseTheme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(active ? PulseTheme.accent : PulseTheme.surface, in: Capsule())
+                .font(.system(size: 12, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? PulseTheme.accent : PulseTheme.inkSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    active ? PulseTheme.accent.opacity(0.11) : PulseTheme.surface,
+                    in: Capsule()
+                )
         }
         .buttonStyle(.plain)
     }
 }
 
-/// Bespoke vector glyph catalog for top-right navigation toolbar medallions.
-enum PulseToolbarGlyph {
-    case replay
-    case filter
-    case export
-    case more
-}
-
-/// Refined porcelain-glass circular toolbar medallion with custom dual-tone vector artwork,
-/// keeping every top-right action button cohesive, crisp, and optically balanced across all screens.
-struct PulseToolbarCircleIcon: View {
-    let glyph: PulseToolbarGlyph
+/// Minimalist borderless toolbar line icon (no heavy background circle or drop shadow, matching Sign).
+struct PulseToolbarLineIcon: View {
+    let systemName: String
     var active: Bool = false
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        ZStack {
-            // Base ceramic / active sky-blue disc
-            Circle()
-                .fill(medallionFill)
-                .shadow(color: shadowColor, radius: active ? 5 : 3.5, x: 0, y: active ? 2 : 1.5)
-
-            // Crisp outer rim gradient
-            Circle()
-                .strokeBorder(borderGradient, lineWidth: active ? 0.8 : 0.9)
-
-            // Delicate top-edge inner specular highlight
-            Circle()
-                .inset(by: 0.9)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(active ? 0.30 : (colorScheme == .dark ? 0.14 : 0.85)),
-                            Color.white.opacity(0.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .center
-                    ),
-                    lineWidth: 0.65
-                )
-
-            // Custom-drawn dual-tone vector glyph (18×18 optical canvas inside 34×34 medallion)
-            PulseToolbarGlyphView(glyph: glyph, active: active)
-                .frame(width: 18, height: 18)
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: systemName)
+                .font(.system(size: 15.5, weight: .medium))
+                .foregroundStyle(PulseTheme.accent)
+            if active {
+                Circle()
+                    .fill(PulseTheme.accent)
+                    .frame(width: 6, height: 6)
+                    .offset(x: 3, y: -2)
+            }
         }
-        .frame(width: 34, height: 34)
-        .contentShape(Circle())
-    }
-
-    private var medallionFill: LinearGradient {
-        if active {
-            return LinearGradient(
-                colors: [
-                    Color(red: 0.31, green: 0.52, blue: 1.00),
-                    Color(red: 0.17, green: 0.37, blue: 0.92)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        if colorScheme == .dark {
-            return LinearGradient(
-                colors: [
-                    Color(red: 0.155, green: 0.178, blue: 0.235),
-                    Color(red: 0.112, green: 0.128, blue: 0.172)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        return LinearGradient(
-            colors: [
-                Color.white,
-                Color(red: 0.935, green: 0.957, blue: 1.00)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    private var borderGradient: LinearGradient {
-        if active {
-            return LinearGradient(
-                colors: [Color.white.opacity(0.28), Color.black.opacity(0.08)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        if colorScheme == .dark {
-            return LinearGradient(
-                colors: [PulseTheme.accent.opacity(0.32), PulseTheme.accent.opacity(0.12)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        return LinearGradient(
-            colors: [PulseTheme.accent.opacity(0.22), PulseTheme.accent.opacity(0.10)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    private var shadowColor: Color {
-        if active {
-            return PulseTheme.accent.opacity(0.30)
-        }
-        return colorScheme == .dark
-            ? Color.black.opacity(0.30)
-            : PulseTheme.accent.opacity(0.10)
     }
 }
 
-private struct PulseToolbarGlyphView: View {
-    let glyph: PulseToolbarGlyph
-    let active: Bool
+/// Compact top inline search bar shared across Capture, History, and SessionDetail (aligned with Sign).
+struct PulseInlineSearchBar: View {
+    @Binding var text: String
+    var placeholder: String = "搜索"
 
     var body: some View {
-        let primary: Color = active ? .white : PulseTheme.accent
-        let softFill: Color = active ? Color.white.opacity(0.28) : PulseTheme.accent.opacity(0.18)
-        let mutedStroke: Color = active ? Color.white.opacity(0.45) : PulseTheme.accent.opacity(0.38)
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13.5))
+                .foregroundStyle(PulseTheme.inkTertiary)
 
-        Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            let sx = w / 18.0
-            let sy = h / 18.0
-            context.scaleBy(x: sx, y: sy)
+            TextField(placeholder, text: $text)
+                .font(.system(size: 14))
+                .foregroundStyle(PulseTheme.ink)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
 
-            let roundStyle = StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round)
-
-            switch glyph {
-            case .replay:
-                let center = CGPoint(x: 9.0, y: 9.0)
-                let radius: CGFloat = 6.0
-
-                // Soft central pulse halo + precision core dot
-                let haloRect = CGRect(x: 9.0 - 3.2, y: 9.0 - 3.2, width: 6.4, height: 6.4)
-                context.fill(Path(ellipseIn: haloRect), with: .color(softFill))
-                let coreRect = CGRect(x: 9.0 - 1.55, y: 9.0 - 1.55, width: 3.1, height: 3.1)
-                context.fill(Path(ellipseIn: coreRect), with: .color(primary))
-
-                // Smooth 290° clockwise orbital arc (14° → 304° in y-down space, sampled for zero clockwise-flag ambiguity)
-                var arc = Path()
-                let startDeg = 14.0
-                let endDeg = 304.0
-                let steps = 56
-                for i in 0...steps {
-                    let deg = startDeg + (endDeg - startDeg) * Double(i) / Double(steps)
-                    let rad = deg * Double.pi / 180.0
-                    let pt = CGPoint(
-                        x: center.x + radius * CGFloat(cos(rad)),
-                        y: center.y + radius * CGFloat(sin(rad))
-                    )
-                    if i == 0 {
-                        arc.move(to: pt)
-                    } else {
-                        arc.addLine(to: pt)
-                    }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(PulseTheme.inkTertiary)
                 }
-                context.stroke(arc, with: .color(primary), style: roundStyle)
-
-                // Sculpted dart arrowhead tangent to arc end (304°)
-                let endRad = 304.0 * Double.pi / 180.0
-                let ex = 9.0 + Double(radius) * cos(endRad)
-                let ey = 9.0 + Double(radius) * sin(endRad)
-                let dirRad = (304.0 + 96.0) * Double.pi / 180.0 // slight inward hug
-                let dx = cos(dirRad)
-                let dy = sin(dirRad)
-                let nx = -dy
-                let ny = dx
-
-                let tip = CGPoint(x: ex + dx * 2.15, y: ey + dy * 2.15)
-                let backL = CGPoint(x: ex - dx * 2.05 + nx * 2.15, y: ey - dy * 2.05 + ny * 2.15)
-                let backR = CGPoint(x: ex - dx * 2.05 - nx * 2.15, y: ey - dy * 2.05 - ny * 2.15)
-                let notch = CGPoint(x: ex - dx * 1.15, y: ey - dy * 1.15)
-
-                var head = Path()
-                head.move(to: tip)
-                head.addLine(to: backL)
-                head.addLine(to: notch)
-                head.addLine(to: backR)
-                head.closeSubpath()
-
-                context.fill(head, with: .color(primary))
-                context.stroke(
-                    head,
-                    with: .color(primary),
-                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round, lineJoin: .round)
-                )
-
-            case .filter:
-                // Precision dual-track equalizer sliders with dual-tone circular knobs
-                let topY: CGFloat = 5.6
-                let topKnobX: CGFloat = 11.8
-                let botY: CGFloat = 12.4
-                let botKnobX: CGFloat = 6.2
-                let knobR: CGFloat = 2.45
-                let gap: CGFloat = 0.25
-
-                // Active track segments (full opacity)
-                var activeTracks = Path()
-                activeTracks.move(to: CGPoint(x: 2.2, y: topY))
-                activeTracks.addLine(to: CGPoint(x: topKnobX - knobR - gap, y: topY))
-                activeTracks.move(to: CGPoint(x: botKnobX + knobR + gap, y: botY))
-                activeTracks.addLine(to: CGPoint(x: 15.8, y: botY))
-                context.stroke(activeTracks, with: .color(primary), style: roundStyle)
-
-                // Trailing track stubs (subtle secondary hierarchy)
-                var mutedTracks = Path()
-                mutedTracks.move(to: CGPoint(x: topKnobX + knobR + gap, y: topY))
-                mutedTracks.addLine(to: CGPoint(x: 15.8, y: topY))
-                mutedTracks.move(to: CGPoint(x: 2.2, y: botY))
-                mutedTracks.addLine(to: CGPoint(x: botKnobX - knobR - gap, y: botY))
-                context.stroke(mutedTracks, with: .color(mutedStroke), style: roundStyle)
-
-                // Dual-tone circular knobs
-                for pt in [CGPoint(x: topKnobX, y: topY), CGPoint(x: botKnobX, y: botY)] {
-                    let rect = CGRect(x: pt.x - knobR, y: pt.y - knobR, width: knobR * 2, height: knobR * 2)
-                    let knob = Path(ellipseIn: rect)
-                    context.fill(knob, with: .color(softFill))
-                    context.stroke(knob, with: .color(primary), style: roundStyle)
-                }
-
-            case .export:
-                // Soft translucent tray interior tint
-                let trayFill = Path(roundedRect: CGRect(x: 3.1, y: 10.2, width: 11.8, height: 4.8), cornerRadius: 2.4)
-                context.fill(trayFill, with: .color(softFill))
-
-                // Precision open-top U-tray with smooth quad-curved corners
-                var tray = Path()
-                tray.move(to: CGPoint(x: 3.1, y: 10.2))
-                tray.addLine(to: CGPoint(x: 3.1, y: 12.6))
-                tray.addQuadCurve(to: CGPoint(x: 5.5, y: 15.0), control: CGPoint(x: 3.1, y: 15.0))
-                tray.addLine(to: CGPoint(x: 12.5, y: 15.0))
-                tray.addQuadCurve(to: CGPoint(x: 14.9, y: 12.6), control: CGPoint(x: 14.9, y: 15.0))
-                tray.addLine(to: CGPoint(x: 14.9, y: 10.2))
-                context.stroke(tray, with: .color(primary), style: roundStyle)
-
-                // Upward shaft + sculpted chevron arrowhead
-                var arrow = Path()
-                arrow.move(to: CGPoint(x: 9.0, y: 11.4))
-                arrow.addLine(to: CGPoint(x: 9.0, y: 3.2))
-                arrow.move(to: CGPoint(x: 5.8, y: 6.3))
-                arrow.addLine(to: CGPoint(x: 9.0, y: 3.1))
-                arrow.addLine(to: CGPoint(x: 12.2, y: 6.3))
-                context.stroke(arrow, with: .color(primary), style: roundStyle)
-
-            case .more:
-                // Subtle pill glow behind center dot + precision 3-dot trio
-                let centerHalo = Path(ellipseIn: CGRect(x: 9.0 - 2.9, y: 9.0 - 2.9, width: 5.8, height: 5.8))
-                context.fill(centerHalo, with: .color(softFill))
-
-                let dots: [(CGFloat, Double)] = [(4.1, 0.72), (9.0, 1.0), (13.9, 0.72)]
-                for (x, opacity) in dots {
-                    let r: CGFloat = x == 9.0 ? 1.65 : 1.45
-                    let dot = Path(ellipseIn: CGRect(x: x - r, y: 9.0 - r, width: r * 2, height: r * 2))
-                    context.fill(dot, with: .color(primary.opacity(opacity)))
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
             }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7.5)
+        .background(PulseTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .padding(.horizontal, PulseTheme.inset)
+        .padding(.vertical, 7)
+        .background(PulseTheme.background)
     }
 }
 
