@@ -30,10 +30,10 @@ struct HeadersTableView: View {
                     ForEach(Array(headers.enumerated()), id: \.element.id) { index, header in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(header.name)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(PulseTheme.inkSecondary)
+                                .font(.system(size: 11.5, weight: .regular))
+                                .foregroundStyle(PulseTheme.inkTertiary)
                             Text(header.value)
-                                .font(.system(size: 13.5, design: .monospaced))
+                                .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(PulseTheme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

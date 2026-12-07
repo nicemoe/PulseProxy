@@ -189,14 +189,12 @@ struct HistoryHomeView: View {
 
     private var sessionsList: some View {
         List {
-            scopeChips
-
             if viewModel.sessions.isEmpty {
                 emptyText(title: "暂无记录", subtitle: "每次抓包都会自动保存在这里")
             } else {
                 ForEach(Array(groupedSessions.enumerated()), id: \.element.title) { groupIdx, group in
                     PulseSectionHeader(title: group.title)
-                        .listRowInsets(EdgeInsets(top: groupIdx == 0 ? 4 : 14, leading: PulseTheme.inset, bottom: 2, trailing: PulseTheme.inset))
+                        .listRowInsets(EdgeInsets(top: groupIdx == 0 ? 10 : 16, leading: PulseTheme.inset, bottom: 3, trailing: PulseTheme.inset))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
 
@@ -324,19 +322,19 @@ private struct SessionRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(displayTitle)
-                        .font(.system(size: 15.5, weight: .medium))
+                        .font(.system(size: 14.5, weight: .regular))
                         .foregroundStyle(PulseTheme.ink)
                         .monospacedDigit()
                         .lineLimit(1)
                     if session.isActive {
                         Circle()
                             .fill(PulseTheme.live)
-                            .frame(width: 6, height: 6)
+                            .frame(width: 5.5, height: 5.5)
                     }
                 }
 
                 Text(session.sampleHosts.isEmpty ? "无请求" : session.sampleHosts.joined(separator: " · "))
-                    .font(.system(size: 13))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(PulseTheme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -345,18 +343,18 @@ private struct SessionRowView: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text("\(session.requestCount)")
-                    .font(.system(size: 15, weight: .medium))
+                Text("\(session.requestCount) 条")
+                    .font(.system(size: 12.5, weight: .regular))
                     .monospacedDigit()
-                    .foregroundStyle(PulseTheme.ink)
+                    .foregroundStyle(PulseTheme.inkSecondary)
                 Text([durationText, ByteCountFormatter.string(fromByteCount: session.totalBytes, countStyle: .file)]
                         .compactMap { $0 }
                         .joined(separator: " · "))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11, weight: .regular))
                     .monospacedDigit()
                     .foregroundStyle(PulseTheme.inkTertiary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 }

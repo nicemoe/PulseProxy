@@ -159,7 +159,7 @@ struct FlowDetailView: View {
             }
 
             Text(flow.url)
-                .font(.system(size: 15, design: .monospaced))
+                .font(.system(size: 13.5, weight: .regular))
                 .foregroundStyle(PulseTheme.ink)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

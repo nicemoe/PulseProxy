@@ -111,11 +111,11 @@ struct MethodBadge: View {
     var body: some View {
         let color = PulseTheme.methodColor(method)
         Text(method.uppercased())
-            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
             .padding(.horizontal, 5.5)
             .padding(.vertical, 2)
-            .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
     }
 }
 
@@ -126,7 +126,8 @@ struct StatusBadge: View {
     var body: some View {
         let isError = errorMessage != nil && code == nil
         Text(code.map(String.init) ?? (isError ? "ERR" : "···"))
-            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+            .font(.system(size: 11, weight: .regular))
+            .monospacedDigit()
             .foregroundStyle(PulseTheme.statusColor(code, hasError: isError))
     }
 }
@@ -159,8 +160,8 @@ struct PulseSectionHeader: View {
                 Text(trailing).monospacedDigit()
             }
         }
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(PulseTheme.inkSecondary)
+        .font(.system(size: 12, weight: .regular))
+        .foregroundStyle(PulseTheme.inkTertiary)
         .textCase(nil)
     }
 }
@@ -217,16 +218,17 @@ struct PulseKeyValueRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(label)
-                .font(.subheadline)
+                .font(.system(size: 13.5, weight: .regular))
                 .foregroundStyle(PulseTheme.inkSecondary)
             Spacer(minLength: 12)
             Text(value)
-                .font(.system(.subheadline, design: .monospaced))
+                .font(.system(size: 13.5, weight: .regular))
+                .monospacedDigit()
                 .foregroundStyle(PulseTheme.ink)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 10.5)
     }
 }
 
@@ -257,12 +259,12 @@ struct PulseChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: active ? .semibold : .regular))
+                .font(.system(size: 12, weight: active ? .medium : .regular))
                 .foregroundStyle(active ? PulseTheme.accent : PulseTheme.inkSecondary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.vertical, 4.5)
                 .background(
-                    active ? PulseTheme.accent.opacity(0.11) : PulseTheme.surface,
+                    active ? PulseTheme.accent.opacity(0.10) : PulseTheme.surface,
                     in: Capsule()
                 )
         }

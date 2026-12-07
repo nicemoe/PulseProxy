@@ -347,13 +347,13 @@ struct CaptureHomeView: View {
 
     private func statCapsule(label: String, value: Int, color: Color) -> some View {
         Text("\(label) \(value)")
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: 11, weight: .regular))
             .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.10), in: Capsule())
+            .padding(.horizontal, 7.5)
+            .padding(.vertical, 2.5)
+            .background(color.opacity(0.08), in: Capsule())
     }
 
     private func formatElapsed(_ seconds: Int) -> String {
