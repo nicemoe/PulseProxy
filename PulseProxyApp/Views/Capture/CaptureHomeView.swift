@@ -115,7 +115,7 @@ struct CaptureHomeView: View {
                         .padding(.bottom, 14)
                 }
             }
-            .navigationTitle("捕流器")
+            .navigationTitle("随手查")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
-	<string>捕流器</string>
+	<string>随手查</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>捕流器 需要使用本机回环网络端口运行本地 HTTP/HTTPS 开发调试代理。</string>
+	<string>随手查 需要使用本机回环网络端口运行本地 HTTP/HTTPS 开发调试代理。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -72,10 +72,10 @@ final class LocalCertServer: @unchecked Sendable {
             let html = """
             <!doctype html>
             <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>捕流器 CA 证书安装</title>
+            <title>随手查 CA 证书安装</title>
             <style>body{font-family:-apple-system,sans-serif;padding:32px;background:#f8fafc;color:#2e3545;text-align:center}
             a{display:inline-block;margin-top:20px;padding:12px 24px;background:#3b6ef5;color:#fff;border-radius:10px;text-decoration:none;font-weight:600}</style>
-            </head><body><h2>捕流器 本地根证书</h2><p>点击下方按钮下载并安装 HTTPS 抓包描述文件。</p>
+            </head><body><h2>随手查 本地根证书</h2><p>点击下方按钮下载并安装 HTTPS 抓包描述文件。</p>
             <a href="/hound-ca.mobileconfig">安装描述文件</a></body></html>
             """
             self.send(status: "200 OK", contentType: "text/html; charset=utf-8", filename: nil, body: Data(html.utf8), on: conn)
