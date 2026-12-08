@@ -211,6 +211,7 @@ final class VPNManager: ObservableObject {
                 proto.providerConfiguration = ["proxyPort": Int(boundPort)]
                 tunnelManager.protocolConfiguration = proto
             }
+            tunnelManager.localizedDescription = "\(AppConfig.appName) 本地抓包代理"
             tunnelManager.isEnabled = true
             try await tunnelManager.saveToPreferences()
             try await tunnelManager.loadFromPreferences()

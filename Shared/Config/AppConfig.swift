@@ -4,7 +4,7 @@ import Foundation
 /// Bundle IDs and App Group ID are derived dynamically from `Bundle.main.bundleIdentifier`
 /// so re-signing with a custom Bundle ID works automatically without editing source files.
 public enum AppConfig {
-    public static let appName = "蓝猎手"
+    public static let appName = "捕流器"
     private static let tunnelSuffix = ".tunnel"
 
     public static var appBundleIdentifier: String {
