@@ -45,6 +45,11 @@ struct ContentView: View {
                 }
                 .tag(Tab.settings)
         }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                PulseFilterModal.shared.prewarmIfNeeded()
+            }
+        }
     }
 
     /// 以 @3x 高清倍率与统一 26×24 画布绘制 20.5pt 纯空心线条图标（与 Sign 保持完全一致的极简家族底栏）。

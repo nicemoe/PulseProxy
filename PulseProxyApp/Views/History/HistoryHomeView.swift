@@ -30,7 +30,9 @@ struct HistoryHomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        viewModel.isShowingFilterSheet = true
+                        PulseFilterModal.shared.present(query: viewModel.query) { updated in
+                            viewModel.query = updated
+                        }
                     } label: {
                         PulseToolbarLineIcon(
                             kind: .filter,
@@ -42,9 +44,6 @@ struct HistoryHomeView: View {
                 }
             }
             .tint(PulseTheme.accent)
-            .sheet(isPresented: $viewModel.isShowingFilterSheet) {
-                FilterSheetView(query: $viewModel.query)
-            }
             .navigationDestination(for: CaptureSession.self) { session in
                 SessionDetailView(session: session)
             }

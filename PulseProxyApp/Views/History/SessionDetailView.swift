@@ -5,7 +5,6 @@ struct SessionDetailView: View {
 
     @State private var flows: [CapturedFlow] = []
     @State private var query: FlowSearchQuery
-    @State private var showFilterSheet = false
     @State private var harExportURL: URL?
 
     init(session: CaptureSession) {
@@ -86,7 +85,9 @@ struct SessionDetailView: View {
                 }
 
                 Button {
-                    showFilterSheet = true
+                    PulseFilterModal.shared.present(query: query) { updated in
+                        query = updated
+                    }
                 } label: {
                     PulseToolbarLineIcon(
                         kind: .filter,
@@ -95,9 +96,6 @@ struct SessionDetailView: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
-        .sheet(isPresented: $showFilterSheet) {
-            FilterSheetView(query: $query)
         }
         .onAppear {
             loadFlows()

@@ -130,7 +130,9 @@ struct CaptureHomeView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        viewModel.isShowingFilterSheet = true
+                        PulseFilterModal.shared.present(query: viewModel.query) { updated in
+                            viewModel.query = updated
+                        }
                     } label: {
                         PulseToolbarLineIcon(
                             kind: .filter,
@@ -144,9 +146,6 @@ struct CaptureHomeView: View {
             .tint(PulseTheme.accent)
             .navigationDestination(for: String.self) { flowId in
                 FlowDetailView(flowId: flowId)
-            }
-            .sheet(isPresented: $viewModel.isShowingFilterSheet) {
-                FilterSheetView(query: $viewModel.query)
             }
             .sheet(item: Binding(
                 get: { replayDraft.map { IdentifiableDraft(draft: $0) } },
